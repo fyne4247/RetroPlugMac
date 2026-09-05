@@ -25,10 +25,12 @@
 #ifdef APP_API
 #define PLUG_CHANNEL_IO "0-2"
 #else
-// Hosts such as Logic filter instruments by the channel count of the current
-// strip. Advertise the normal stereo layout as well as RetroPlug's optional
-// eight-channel output layout so the AU is available in both menus.
-#define PLUG_CHANNEL_IO "0-2 0-8"
+// Stereo-only. Logic (and other AU hosts) filter software instruments by the
+// channel count of the current strip and mis-categorise a plugin that also
+// advertises an 8-channel layout as a surround instrument, keeping it out of
+// the normal stereo instrument menu. RetroPlug's optional eight-channel
+// multi-out routing is dropped here in favour of reliable stereo discovery.
+#define PLUG_CHANNEL_IO "0-2"
 #endif
 
 #define PLUG_LATENCY 0

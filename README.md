@@ -35,6 +35,7 @@ NOTE: Depending on your system configuration, you may need to install the [lates
 ## Configuration
 RetroPlug is configurable with Lua configuration files.  The configuration files are written on first load if they do not exist, and will be written to the following locations:
 - Windows: `C:\Users\USERNAME\AppData\Roaming\RetroPlug`
+- macOS: `~/Library/Application Support/RetroPlug`
 
 You can get to this folder quickly by using the `Settings -> Open Settings Folder...` option in the context menu.
 
@@ -75,7 +76,7 @@ Additionally, `Tab` / `Pad Y` can be used to move between instances when multipl
 
 ### Logic Pro keyboard profile
 
-The macOS build includes a `Logic Pro (Z/X/A/S)` keyboard profile with `Z = B`, `X = A`, `A = Select`, `S = Start`, and the arrow keys as the D-pad. Select it by right-clicking the plugin display and choosing `Settings -> Keyboard -> Logic Pro (Z/X/A/S)`.
+The macOS build ships with the `Logic Pro (Z/X/A/S)` keyboard profile as the **default** key map (`Z = B`, `X = A`, `A = Select`, `S = Start`, arrow keys as the D-pad). To switch to another profile, right-click the plugin display and choose `Settings -> Keyboard`. The default can be changed in `config.lua` (the `system.input.key` field).
 
 Click the plugin display to give it keyboard focus. While focused, unmodified keys are captured by RetroPlug instead of triggering Logic's key commands. Standard macOS Command shortcuts continue to reach Logic, except for RetroPlug's documented save and LSDj cut/copy/paste shortcuts.
 
@@ -119,7 +120,7 @@ Additional information:
 By default, the output of all instances will be summed together in to a single stereo output.  The `Project -> Audio Routing` menu contains additional options for audio routing:
 
 - **Stereo Mixdown** - The default option.  Mixes the audio of all instances in to two stereo channels.
-- **Two Channels Per Instance** - Each instance will output on its own 2 channels.  Instance 1 will output on channels 1-2, instance 2 will output on channels 3-4, etc.  This may require additional configuration in your DAW.  _This feature is not available in the standalone version._
+- **Two Channels Per Instance** - Each instance will output on its own 2 channels.  Instance 1 will output on channels 1-2, instance 2 will output on channels 3-4, etc.  This may require additional configuration in your DAW.  _This feature is not available in the standalone version._  _The macOS Audio Unit registers as a stereo-only instrument so that Logic and other hosts list it in the standard instrument menu; multi-channel-per-instance output is therefore not available in the AU (all instances are summed to the stereo mixdown)._
 
 ### MIDI Routing
 By default, each instance receives all MIDI messages received on all channels.  The `Project -> MIDI Routing` menu contains additional options for MIDI routing:
@@ -210,7 +211,28 @@ Prerequisites
 All other dependencies are included in the repository.  Run `configure.bat`, this will write a project to `build/vs2019/RetroPlug.sln`.  Open and build.
 
 ### Mac
-Coming soon!
+Builds an arm64 (Apple Silicon) Audio Unit. Full Xcode is **not** required — the
+Command Line Tools are enough.
+
+Prerequisites
+- Xcode Command Line Tools (`xcode-select --install`)
+- No separate Premake install needed — the bundled `./premake5-mac` is used.
+
+Build and install the Audio Unit:
+```sh
+bash scripts/build_au_clt.sh
+```
+This generates the Makefiles with `./premake5-mac gmake2`, builds the core and
+its dependencies with the Command Line Tools, packages the AUv2 bundle, and
+stages it under `build/au-clt/RetroPlugMac.component`.
+
+To install into your user plug-ins folder and validate:
+```sh
+bash scripts/package_au.sh Debug "$HOME/Library/Audio/Plug-Ins/Components" \
+  "$PWD/build/gmake2/bin/x64/Debug"
+auval -v aumu 2wvF Tmtt
+```
+Use `/Library/Audio/Plug-Ins/Components` (with `sudo`) for a system-wide install.
 
 ## Troubleshooting
 Please refrain from asking usage questions in GitHub issues, and use them purely for bugs and feature requests.  If you need help, the official support chat for this plugin is on the PSG Cabal discord channel: https://discord.gg/V3GyA5dtqB

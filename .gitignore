@@ -39,3 +39,6 @@ DerivedData
 # Local test ROM collections; never redistribute these with the plugin
 LSDj/
 mGB-master/
+
+# Local Neural Memory tool data (contains personal, non-project content)
+.neuralmemory/

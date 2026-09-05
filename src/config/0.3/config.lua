@@ -9,7 +9,7 @@
 			skipBootRom = false
 		},
 		input = {
-			key = "default.lua",
+			key = "logic.lua",
 			pad = "default.lua"
 		}
 	},

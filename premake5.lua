@@ -109,9 +109,8 @@ project "RetroPlug"
 	filter { "system:windows", "files:src/retroplug/luawrapper/**" }
 		buildoptions { "/bigobj" }
 
-	-- Always compile embedded Lua bytecode so Debug/Release both link.
-	-- (Previously Debug excluded these and expected DEBUG_SCRIPTS disk loading.)
-	defines { "COMPILE_LUA_SCRIPTS=1" }
+	filter {}
+	-- Platform.h selects embedded Lua by default in both Debug and Release.
 
 	configuration { "macosx" }
 		files {
@@ -158,7 +157,6 @@ local function retroplugProject()
 		"src",
 		"src/retroplug",
 		"src/plugin",
-		"thirdparty/SameBoy/Core",
 	}
 
 	files {

@@ -20,8 +20,6 @@
 
 #include "generated/CompiledScripts.h"
 
-//#define DEBUG_SCRIPTS
-
 void UiLuaContext::init(AudioContextProxy* proxy, const std::string& path, const std::string& scriptPath) {
 	_configPath = path;
 	_scriptPath = scriptPath;
@@ -147,7 +145,7 @@ bool UiLuaContext::setup(bool updateProject) {
 	std::string packagePath = s["package"]["path"];
 	packagePath += ";" + _configPath + "/?.lua";
 
-#ifndef DEBUG_SCRIPTS
+#ifdef COMPILE_LUA_SCRIPTS
 	spdlog::info("Using precompiled lua scripts");
 	s.add_package_loader(CompiledScripts::common::loader);
 	s.add_package_loader(CompiledScripts::ui::loader);
