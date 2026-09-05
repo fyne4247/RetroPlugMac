@@ -182,11 +182,12 @@ bool UiLuaContext::setup(bool updateProject) {
 		"checksum", sol::readonly(&File::checksum)
 	);
 
-	// TODO: Fix naming of this
-	s.new_usertype<ViewWrapper>("ViewWrapper",
-		"requestDialog", &ViewWrapper::requestDialog,
-		"requestMenu", &ViewWrapper::requestMenu
-	);
+	// ViewWrapper is registered once, by luawrappers::registerRetroPlug() above.
+	// Registering it a second time here orphaned the first metatable; once a full
+	// GC cycle ran, sol lost the type linkage and every ViewWrapper method call
+	// failed with "received nil for 'self' argument".  That broke the right-click
+	// context menu (View.lua requestMenu) and all file dialogs (dialog.lua
+	// requestDialog) after the editor had been open long enough to collect.
 
 	// TODO: Fix naming of this too!
 	s.create_named_table("nativeutil",
