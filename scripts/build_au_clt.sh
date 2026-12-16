@@ -4,6 +4,9 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+# Without an explicit target the final bundle link requires the build
+# machine's current macOS version, regardless of the object file flags.
+export MACOSX_DEPLOYMENT_TARGET=11.0
 case "${1:-Debug}" in
   Debug)   variant=Debug;   make_config=debug_x64;   staging=build/au-clt ;;
   Release) variant=Release; make_config=release_x64; staging=build/au-clt-release ;;
@@ -36,7 +39,7 @@ build_project RetroPlug "config=$make_config" PREBUILDCMDS=
 frameworks=(AudioToolbox AudioUnit CoreAudio CoreMIDI CoreAudioKit AppKit Cocoa
   Carbon CoreFoundation CoreData Foundation CoreServices Metal MetalKit
   QuartzCore OpenGL IOKit Security)
-link_flags='-bundle -arch arm64'
+link_flags="-bundle -arch arm64 -mmacosx-version-min=$MACOSX_DEPLOYMENT_TARGET"
 for framework in "${frameworks[@]}"; do
   link_flags+=" -framework $framework"
 done

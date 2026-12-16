@@ -33,6 +33,10 @@ mkdir -p "$DEST/Contents/MacOS" "$DEST/Contents/Resources"
 cp "$BIN" "$DEST/Contents/MacOS/$PRODUCT"
 chmod +x "$DEST/Contents/MacOS/$PRODUCT"
 cp "$ROOT/resources/RetroPlugMac-AU-Info.plist" "$DEST/Contents/Info.plist"
+minimum="$(otool -l "$BIN" | awk '$1 == "minos" && !seen++ {print $2}')"
+if [[ -n "$minimum" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $minimum" "$DEST/Contents/Info.plist"
+fi
 cp "$ROOT/resources/fonts/"* "$DEST/Contents/Resources/" 2>/dev/null || true
 printf 'BNDL????' > "$DEST/Contents/PkgInfo"
 
@@ -86,9 +90,9 @@ rm -rf "$BACKUP" "$LEGACY_BACKUP"
 case "$INSTALL_DIR" in
   "$HOME/Library/Audio/Plug-Ins/Components"|/Library/Audio/Plug-Ins/Components)
     killall -9 AudioComponentRegistrar 2>/dev/null || true
+    echo "Installed: $TARGET"
+    echo "Validate with: auval -v aumu 2wvF Tmtt"
     ;;
+  *) echo "Staged: $TARGET" ;;
 esac
-
-echo "Installed: $TARGET"
 file "$TARGET/Contents/MacOS/$PRODUCT"
-echo "Validate with: auval -v aumu 2wvF Tmtt"

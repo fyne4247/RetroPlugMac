@@ -155,6 +155,8 @@ void RetroPlugView::ProcessDialog() {
 	DialogRequestPtr dialog = viewWrapper->fetchDialogRequest();
 	if (dialog) {
 		switch (dialog->type) {
+		case DialogType::None:
+			return;
 		case DialogType::Error:
 			GetUI()->ShowMessageBox(dialog->message.c_str(), "RetroPlug", kMB_OK);
 			break;

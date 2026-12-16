@@ -232,7 +232,7 @@ Command Line Tools are enough.
 Prerequisites
 - Xcode Command Line Tools (`xcode-select --install`)
 - Python 3 and [RGBDS](https://github.com/gbdev/rgbds) (tested with 1.0.4) for the first build. The script builds SameBoy’s replacement boot ROMs from the included sources.
-- The bundled `./premake5-mac` supplies Premake.
+- The bundled `./premake5-mac` supplies Premake. It runs under Rosetta on Apple Silicon.
 
 To build and test an uninstalled copy on Apple Silicon, run
 
