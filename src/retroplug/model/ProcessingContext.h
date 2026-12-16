@@ -20,7 +20,7 @@ private:
 	Node* _node = nullptr;
 
 	Project::Settings _settings;
-	AudioSettings _audioSettings;
+	AudioSettings _audioSettings{2, 0, 44100.0};
 
 	NodeAudioBuffer _audioBuffers[MAX_SYSTEMS];
 	GameboyButtonStream _buttonPresses[MAX_SYSTEMS];

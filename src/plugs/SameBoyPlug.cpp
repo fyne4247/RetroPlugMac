@@ -16,7 +16,7 @@ extern "C" {
 #include <gb.h>
 }
 
-const size_t LINK_TICKS_MAX = 3907;
+const int LINK_TICKS_MAX = 3907;
 
 const GB_model_t DEFAULT_GAMEBOY_MODEL = GB_model_t::GB_MODEL_CGB_C;
 
@@ -143,7 +143,15 @@ void SameBoyPlug::init(GameboyModel model) {
 	GB_set_rendering_disabled(_state.gb, true);
 }
 
+static void clearSerial(SameBoyPlugState& state) {
+	while (!state.serialQueue.empty()) state.serialQueue.pop();
+	state.linkTicksRemain = 0;
+	state.serialFrame = 0;
+	state.bitToSend = true;
+}
+
 void SameBoyPlug::setSettings(const SameBoySettings& settings) {
+	if (_settings.gameLink != settings.gameLink) clearSerial(_state);
 	_settings = settings;
 	if (_state.gb) {
 		mgb_set_note_edges(_state.gb, _state.isMgb && settings.softenMgbNotes ? &_state.noteEdges : nullptr);
@@ -173,6 +181,7 @@ void SameBoyPlug::reset(GameboyModel model, bool fastBoot) {
 	_state.fastBoot = fastBoot;
 
 	GB_switch_model_and_reset(_state.gb, getGameboyModelId(model));
+	clearSerial(_state);
 	_state.noteEdges = {};
 	setSettings(_settings);
 
@@ -261,6 +270,7 @@ bool SameBoyPlug::loadState(const char* source, size_t size) {
 	// A restored system is already running. The cold-boot mute would otherwise
 	// swallow the first half second of a song when Logic reopens its AU.
 	_resetSamples = 0;
+	clearSerial(_state);
 	_state.noteEdges = {};
 	setSettings(_settings);
 	return true;
@@ -283,10 +293,12 @@ void SameBoyPlug::setLinkTargets(std::vector<SameBoyPlugPtr> linkTargets) {
 }
 
 void SameBoyPlug::sendSerialByte(int offset, int byte) {
-	_state.serialQueue.push(OffsetByte {
-		.offset = offset,
-		.byte = (char)byte,
-		.bitCount = 8
+	// Linked Game Boys use the port themselves. Never accumulate a backlog
+	// of external messages to play when the link is disconnected.
+	if (_settings.gameLink) return;
+	_state.serialQueue.push({
+		_state.serialFrame + static_cast<uint64_t>(offset > 0 ? offset : 0),
+		static_cast<uint8_t>(byte)
 	});
 }
 
@@ -295,21 +307,17 @@ void SameBoyPlug::update(size_t audioFrames) {
 	_state.vblankOccurred = false;
 	_state.audioBuffer.resize(audioFrames + AUDIO_CALLBACK_HEADROOM);
 
-	int delta = 0;
 	while (_state.currentAudioFrames < audioFrames) {
-		// Send bytes to the link port if required
-		if (_state.linkTicksRemain <= 0) {
-			if (!_state.serialQueue.empty()) {
-				OffsetByte b = _state.serialQueue.front();
-				_state.serialQueue.pop();
-
-				for (int i = b.bitCount - 1; i >= 0; i--) {
-					bool bit = (bool)((b.byte & (1 << i)) >> i);
-					GB_serial_set_data_bit(_state.gb, bit);
-				}
+		// MIDI offsets are relative to the beginning of the host block. A byte
+		// can spill into the next block, but must never be sent early.
+		if (_state.linkTicksRemain <= 0 && !_state.serialQueue.empty() &&
+			_state.serialQueue.front().frame <= _state.serialFrame + _state.currentAudioFrames) {
+			const auto byte = _state.serialQueue.front().byte;
+			_state.serialQueue.pop();
+			for (int i = 7; i >= 0; --i) {
+				GB_serial_set_data_bit(_state.gb, (byte & (1 << i)) != 0);
 			}
-
-			_state.linkTicksRemain += LINK_TICKS_MAX;
+			_state.linkTicksRemain = LINK_TICKS_MAX;
 		}
 
 		// Send button presses if required
@@ -320,9 +328,8 @@ void SameBoyPlug::update(size_t audioFrames) {
 			GB_set_key_state(_state.gb, (GB_key_t)b.button, b.down);
 		}
 
-		int ticks = GB_run(_state.gb);
-		delta += ticks;
-		_state.linkTicksRemain -= ticks;
+		const int ticks = GB_run(_state.gb);
+		if (_state.linkTicksRemain > 0) _state.linkTicksRemain -= ticks;
 	}
 
 	size_t buttonRemain = _state.buttonQueue.size();
@@ -333,16 +340,7 @@ void SameBoyPlug::update(size_t audioFrames) {
 		_state.buttonQueue.pop();
 	}
 
-	// If there are any serial/midi events that still haven't been processed, set their
-	// offsets to 0 so they get processed immediately at the start of the next frame.
-	size_t serialRemain = _state.serialQueue.size();
-	for (size_t i = 0; i < serialRemain; i++) {
-		OffsetByte b = _state.serialQueue.front();
-		b.offset = 0;
-		_state.serialQueue.push(b);
-		_state.serialQueue.pop();
-	}
-	
+	_state.serialFrame += audioFrames;
 	updateAV(audioFrames);
 }
 

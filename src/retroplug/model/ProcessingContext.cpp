@@ -90,6 +90,7 @@ SameBoyPlugPtr ProcessingContext::swapSystem(SystemIndex idx, SameBoyPlugPtr ins
 			resizeAudioBuffer(idx, _audioSettings.frameCount);
 		}
 	} else {
+		_systems[idx].reset();
 		resizeAudioBuffer(idx, 0);
 	}
 
@@ -136,8 +137,6 @@ SameBoyPlugPtr ProcessingContext::removeSystem(SystemIndex idx) {
 }
 
 void ProcessingContext::process(float** outputs, size_t frameCount) {
-	_node->pull();
-
 	if (frameCount != _audioSettings.frameCount) {
 		_audioSettings.frameCount = frameCount;
 
@@ -243,9 +242,9 @@ void ProcessingContext::updateLinkTargets() {
 	for (size_t i = 0; i < _systems.size(); i++) {
 		auto target = _systems[i];
 
-		if (target && target->active() && target->getSettings().gameLink) {
+		if (target && target->active()) {
 			targets.clear();
-			getLinkTargets(targets, target);
+			if (target->getSettings().gameLink) getLinkTargets(targets, target);
 			target->setLinkTargets(targets);
 		}
 	}

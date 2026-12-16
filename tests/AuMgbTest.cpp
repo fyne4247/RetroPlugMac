@@ -52,6 +52,20 @@ static void checkEdges(Unit& raw, Unit& soft, unsigned rate, unsigned frames) {
     }
 }
 
+// The DAW may put both a note-off and a new note into one block.
+// An offset near the end of the block must survive any serial backlog.
+static void checkOffset(Unit& au, unsigned rate) {
+    constexpr unsigned offset = 450;
+    std::vector<float> data;
+    note(au, 2, true, 96, offset);
+    au.render(4, &data);
+    require(peak(data, 0, offset) < 0.001, "MIDI played before requested sample");
+    require(peak(data, offset, data.size()) > 0.02, "late-block MIDI event lost");
+    note(au, 2, false, 0);
+    au.render(rate / 5120 + 2);
+    require(au.render(2) < 0.001, "late-block note stuck");
+}
+
 int main(int argc, char** argv) {
     try {
         if (argc != 6) throw std::runtime_error("usage: AuMgbTest bundle stock.json soft.json rate frames");
@@ -63,13 +77,15 @@ int main(int argc, char** argv) {
         boot(raw, argv[2], rate);
         boot(soft, argv[3], rate);
         checkEdges(raw, soft, rate, frames);
+        checkOffset(raw, rate);
+        checkOffset(soft, rate);
 
         // A stored option must take effect in a newly created instance, too.
         auto state = soft.save();
         Unit restored(component, rate);
         restored.restore(state);
         CFRelease(state);
-        restored.render(rate / 512);
+        // MIDI in the first block after restore must reach the restored instance.
         note(restored, 2, true, 8);
         auto level = restored.render(4);
         std::cout << "restored attack=" << level << " body=" << restored.render(4) << '\n';

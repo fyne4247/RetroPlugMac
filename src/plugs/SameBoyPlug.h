@@ -1,6 +1,7 @@
 #pragma once
 
 #include "MgbNoteEdges.h"
+#include <cstdint>
 #include <vector>
 #include <queue>
 
@@ -30,9 +31,8 @@ struct OffsetButton {
 };
 
 struct OffsetByte {
-	int offset;
-	char byte;
-	int bitCount;
+	uint64_t frame;
+	uint8_t byte;
 };
 
 struct GameboySample {
@@ -63,6 +63,7 @@ struct SameBoyPlugState {
 	size_t currentAudioFrames = 0;
 	std::queue<OffsetButton> buttonQueue;
 	std::queue<OffsetByte> serialQueue;
+	uint64_t serialFrame = 0;
 	bool vblankOccurred = false;
 	int linkTicksRemain = 0;
 
@@ -73,7 +74,7 @@ struct SameBoyPlugState {
 
 	std::vector<SameBoyPlugState*> linkTargets;
 
-	bool bitToSend;
+	bool bitToSend = true;
 	MgbNoteEdges noteEdges{};
 	bool isMgb = false;
 };
