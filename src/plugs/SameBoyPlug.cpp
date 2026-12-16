@@ -242,7 +242,14 @@ bool SameBoyPlug::loadState(const char* source, size_t size) {
 		return false;
 	}
 
-	return GB_load_state_from_buffer(_state.gb, (const uint8_t*)source, size) == 0;
+	if (GB_load_state_from_buffer(_state.gb, (const uint8_t*)source, size) != 0) {
+		return false;
+	}
+
+	// A restored system is already running. The cold-boot mute would otherwise
+	// swallow the first half second of a song when Logic reopens its AU.
+	_resetSamples = 0;
+	return true;
 }
 
 void SameBoyPlug::setSetting(const std::string& name, int value) {
