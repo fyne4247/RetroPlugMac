@@ -44,6 +44,34 @@ def mixed_project(work, rom):
     return path
 
 
+def check_cartridge_ram(work, bundle, rom):
+    # mGB uses an MBC1 with 32 KiB of RAM and no battery. A zero-length
+    # battery save loses every in-cartridge preset.
+    marker = b"mGB-preset-check"
+    sidecar = work / "preset.sav"
+    sidecar.write_bytes(b"\xff" * (32768 - len(marker)) + marker)
+    seed = project(rom, False)
+    seed["systems"][0]["sramPath"] = str(sidecar)
+    source = work / "preset.json"
+    source.write_text(json.dumps(seed))
+    for label in ("first", "reopened"):
+        saved = work / f"{label}.zip"
+        run(work / "AuStateSmokeTest", source, saved, bundle)
+        with zipfile.ZipFile(saved) as archive:
+            ram = archive.read("1.sav")
+            if len(ram) != 32768 or not ram.endswith(marker):
+                raise SystemExit(f"{label} mGB cartridge save lost data ({len(ram)} bytes)")
+            if label == "first":
+                # Remove both alternate data sources. Only embedded SRAM
+                # can supply the marker when the second process reopens it.
+                sidecar.rename(work / "unavailable.sav")
+                source = work / "only-ram.zip"
+                with zipfile.ZipFile(source, "w") as copy:
+                    for name in ("project.lua", "1.gb", "1.sav"):
+                        copy.writestr(name, archive.read(name))
+    print("PASS: mGB restores all 32 KiB of cartridge RAM without a sidecar or snapshot")
+
+
 def run(*args):
     result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if result.returncode:
@@ -79,6 +107,7 @@ def main():
                     raise SystemExit("wrong soft note setting in saved state")
                 if archive.read("1.gb") != rom.read_bytes():
                     raise SystemExit("saved project cartridge differs")
+        check_cartridge_ram(work, bundle, rom)
         mixed = mixed_project(work, rom)
         for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
             run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block), mixed)

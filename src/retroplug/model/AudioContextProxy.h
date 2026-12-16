@@ -45,9 +45,12 @@ public:
 		return &_fileManager;
 	}
 
-	void updateSram(SystemIndex idx) {
-		DataBuffer<char>* buffer = _project.systems[idx]->sramData.get();
-		_audioController->getSram(idx, buffer);
+	bool updateSram(SystemIndex idx) {
+		if (static_cast<size_t>(idx) >= _project.systems.size()) return false;
+		auto buffer = std::make_shared<DataBuffer<char>>();
+		if (!_audioController->getSram(idx, buffer.get())) return false;
+		_project.systems[idx]->sramData = std::move(buffer);
+		return true;
 	}
 
 	void setRenderingEnabled(bool enabled) {
@@ -212,8 +215,8 @@ public:
 		if (inst->sramData) {
 			plug->loadSram(inst->sramData->data(), inst->sramData->size(), false);
 		} else {
-			// TODO: Instead of using MAX_STATE_SIZE get the actual SRAM size from the emu
-			inst->sramData = std::make_shared<DataBuffer<char>>(MAX_SRAM_SIZE);
+			inst->sramData = std::make_shared<DataBuffer<char>>(plug->sramSize());
+			plug->saveSram(inst->sramData->data(), inst->sramData->size());
 		}
 
 		SystemSwapDesc swap = { inst->idx, plug, std::make_shared<std::string>(inst->audioComponentState) };

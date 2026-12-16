@@ -50,7 +50,8 @@ local function readLegacyStateData(base64Data, saveType, version)
 
 			local sramOffset = 0x8425
 			local sramSize = 128 * 1024
-			return stateData:slice(sramOffset, sramSize), "sram"
+			-- A slice borrows storage from stateData, which goes out of scope here.
+			return stateData:slice(sramOffset, sramSize):clone(), "sram"
 		end
 	end
 

@@ -198,11 +198,21 @@ size_t SameBoyPlug::saveStateSize() {
 }
 
 size_t SameBoyPlug::sramSize() {
-	return (size_t)GB_save_battery_size(_state.gb);
+	// Stock mGB declares MBC1+RAM (0x02). Its 32 KiB of preset RAM is
+	// accessible even though SameBoy reports no battery-backed data.
+	const auto size = GB_save_battery_size(_state.gb);
+	return _state.isMgb && size == 0 ? getSramData().size() : static_cast<size_t>(size);
 }
 
-size_t SameBoyPlug::saveSram(char* data, size_t size) {
-	return (size_t)GB_save_battery_to_buffer(_state.gb, (uint8_t*)data, size);
+bool SameBoyPlug::saveSram(char* data, size_t size) {
+	if (!data || !size) return false;
+	if (_state.isMgb && GB_save_battery_size(_state.gb) == 0) {
+		auto ram = getSramData();
+		if (!ram.data() || !ram.size() || size < ram.size()) return false;
+		memcpy(data, ram.data(), ram.size());
+		return true;
+	}
+	return GB_save_battery_to_buffer(_state.gb, (uint8_t*)data, size) == 0;
 }
 
 DataBuffer<char> SameBoyPlug::getSramData() {
@@ -221,7 +231,7 @@ uint64_t SameBoyPlug::hashSram(size_t start, size_t size) {
 		return 0;
 	}
 	
-	if (size == 0) {
+	if (size == 0 || size > dataSize - start) {
 		size = dataSize - start;
 	}
 
@@ -229,11 +239,18 @@ uint64_t SameBoyPlug::hashSram(size_t start, size_t size) {
 }
 
 bool SameBoyPlug::loadSram(const char* data, size_t size, bool reset) {
-	GB_load_battery_from_buffer(_state.gb, (const uint8_t*)data, size);
-
-	if (reset) {
-		this->reset(_settings.model, true);
+	if (!data || !size) return false;
+	// Reset erases battery-free RAM. Copy mGB presets only after that
+	// reset and ignore padding left by old oversized .sav exports.
+	if (_state.isMgb && GB_save_battery_size(_state.gb) == 0) {
+		if (reset) this->reset(_settings.model, true);
+		auto ram = getSramData();
+		if (!ram.data() || !ram.size()) return false;
+		memcpy(ram.data(), data, std::min(size, ram.size()));
+		return true;
 	}
+	GB_load_battery_from_buffer(_state.gb, (const uint8_t*)data, size);
+	if (reset) this->reset(_settings.model, true);
 
 	return true;
 }

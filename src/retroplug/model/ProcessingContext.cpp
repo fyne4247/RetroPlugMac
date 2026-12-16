@@ -53,8 +53,7 @@ void ProcessingContext::fetchState(const FetchStateRequest& req, FetchStateRespo
 				auto& buf = req.srams[i];
 				size_t sramSize = inst->sramSize();
 				buf->resize(sramSize);
-				inst->saveSram(buf->data(), buf->size());
-				state.srams[i] = buf;
+				if (inst->saveSram(buf->data(), buf->size())) state.srams[i] = buf;
 			}
 
 			if (req.states[i]) {

@@ -142,9 +142,10 @@ function System:saveSram(path)
 
 	log.info("Saving SRAM to " .. path)
 
-	self._desc.sramPath = path
-
-	return fs.save(path, self._desc.sramData)
+	if not _ctx:updateSram(self._desc.idx) then return Error("No cartridge save data available") end
+	local err = fs.save(path, self._desc.sramData)
+	if not err then self._desc.sramPath = path end
+	return err
 end
 
 function System:saveRom(path)

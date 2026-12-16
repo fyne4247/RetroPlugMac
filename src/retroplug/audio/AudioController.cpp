@@ -131,7 +131,8 @@ void AudioController::fetchState(const FetchStateRequest& req, FetchStateRespons
 bool AudioController::getSram(SystemIndex idx, DataBuffer<char>* target) {
 	std::scoped_lock l(_lock);
 	SameBoyPlugPtr instance = _processingContext.getSystem(idx);
-	if (instance) {
+	if (instance && target) {
+		target->resize(instance->sramSize());
 		return instance->saveSram(target->data(), target->size());
 	} else {
 		std::cout << "Failed to fetch SRAM from instance " << idx << ": instance does not exist" << std::endl;

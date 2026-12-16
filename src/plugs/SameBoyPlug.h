@@ -148,7 +148,7 @@ public:
 
 	size_t sramSize();
 
-	size_t saveSram(char* data, size_t size);
+	bool saveSram(char* data, size_t size);
 
 	DataBuffer<char> getSramData();
 
