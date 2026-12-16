@@ -5,6 +5,6 @@ CHECK_SANITIZERS = -UNDEBUG -fsanitize=address,undefined -fno-omit-frame-pointer
 native-checks:
 	@$(CHECK_CXX) $(CHECK_SANITIZERS) ../../tests/MenuTests.cpp ../../src/plugin/view/Menu.cpp ../../src/retroplug/platform/Menu.cpp -o ../MenuTests
 	@../MenuTests
-	@$(CHECK_CXX) $(CHECK_SANITIZERS) ../../tests/DataBufferTests.cpp -o ../DataBufferTests
+	@$(CHECK_CXX) $(CHECK_SANITIZERS) ../../tests/DataBufferTests.cpp ../../src/retroplug/util/File.cpp -o ../DataBufferTests
 	@../DataBufferTests
 	@$(CHECK_CXX) ../../tests/EditorTests.cpp $(LIBS) -framework AppKit -framework CoreFoundation -framework CoreServices -framework IOKit -framework CoreAudio -framework Security -o ../EditorTests
