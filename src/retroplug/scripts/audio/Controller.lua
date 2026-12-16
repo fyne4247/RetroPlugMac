@@ -115,18 +115,11 @@ function Controller:update(frameCount)
 
 	if self._transportRunning == true then
 		self._ppqGen:setTempo(ti.tempo)
-		self._ppqGen:setCycleRange(ti.cycleStart, ti.cycleEnd)
+		self._ppqGen:setCycleRange(ti.transportLoopEnabled and ti.cycleStart or nil, ti.cycleEnd)
 		self._ppqGen:update(ti.ppqPos, frameCount)
 	end
 
 	self:emit("onUpdate", frameCount)
-
-	--[[if self._transportRunning == true then
-		local ppqTrigger, offset = ppq.generatePpq24(frameCount, self._sampleRate, self._timeInfo)
-		if ppqTrigger == true then
-			self:emit("onPpq", offset)
-		end
-	end]]
 end
 
 function Controller:onMidi(offset, statusByte, data1, data2)
@@ -220,9 +213,10 @@ end
 function Controller:removeSystem(idx)
 	table.remove(Project.systems, idx + 1)
 
-	if self._selectedIdx >= #Project.systems then
-		self._selectedIdx = #Project.systems
+	if self._selectedIdx > idx + 1 then
+		self._selectedIdx = self._selectedIdx - 1
 	end
+	self:setActive(math.min(self._selectedIdx, #Project.systems) - 1)
 end
 
 function Controller:serializeSystem(idx, pretty)

@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstring>
 #include <map>
+#include <new>
 #include <string>
 #include <utility>
 #include "../mmassert.h"
@@ -37,6 +39,13 @@ namespace micromsg {
 
 		bool _active = false;
 
+		// Bin keys describe the exact payload size. Pad only the storage stride
+		// so a small or odd-sized payload cannot misalign the next block.
+		static constexpr size_t stride(size_t size) {
+			constexpr size_t alignment = alignof(ControlBlock);
+			return (size + alignment - 1) / alignment * alignment;
+		}
+
 	public:
 		Allocator() {}
 		~Allocator() { cleanup(); }
@@ -70,6 +79,7 @@ namespace micromsg {
 			if (block) {
 				return reinterpret_cast<T*>(block + 1);
 			}
+			return nullptr;
 		}
 
 		template <typename T>
@@ -111,7 +121,7 @@ namespace micromsg {
 			mm_assert(!_active);
 
 			for (auto& bin : _bins) {
-				_dataSize += bin.first * bin.second.count;
+				_dataSize += stride(bin.first) * bin.second.count;
 			}
 
 			_data = new char[_dataSize];
@@ -128,14 +138,14 @@ namespace micromsg {
 				d.queue = queue;
 
 				for (size_t i = 0; i < d.count; ++i) {
-					ControlBlock* block = reinterpret_cast<ControlBlock*>(ptr);
+					auto* block = new (ptr) ControlBlock{};
 					block->queue = queue;
 					block->destructor = nullptr;
 					block->elementCount = 0;
 
 					bool success = queue->try_enqueue(block);
 					assert(success);
-					ptr += blockSize;
+					ptr += stride(blockSize);
 				}
 
 				if (blockSize < MAX_BIN_COUNT) {

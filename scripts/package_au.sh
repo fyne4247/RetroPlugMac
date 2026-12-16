@@ -1,13 +1,13 @@
 #!/bin/bash
 # Package the premake-built AU binary into a proper .component and install it.
-# Usage: package_au.sh [configuration] [install-directory]
+# Usage: package_au.sh [configuration] [install-directory] [binary-directory]
 # A system-wide install usually requires: sudo package_au.sh Release /Library/Audio/Plug-Ins/Components
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CONFIG="${1:-Debug}"
 INSTALL_DIR="${2:-$HOME/Library/Audio/Plug-Ins/Components}"
-BIN_DIR="$ROOT/build/xcode4/bin/x64/$CONFIG"
+BIN_DIR="${3:-$ROOT/build/xcode4/bin/x64/$CONFIG}"
 PRODUCT="RetroPlugMac"
 LEGACY_PRODUCT="RetroPlug"
 # Premake may emit either name depending on PRODUCT_NAME settings
@@ -17,6 +17,8 @@ elif [[ -f "$BIN_DIR/RetroPlug" ]]; then
   BIN="$BIN_DIR/RetroPlug"
 elif [[ -f "$BIN_DIR/RetroPlug_auv2_x64" ]]; then
   BIN="$BIN_DIR/RetroPlug_auv2_x64"
+elif [[ -f "$BIN_DIR/RetroPlugMac_auv2_x64.component" ]]; then
+  BIN="$BIN_DIR/RetroPlugMac_auv2_x64.component"
 else
   echo "error: AU binary not found under $BIN_DIR" >&2
   ls -la "$BIN_DIR" >&2 || true
@@ -31,6 +33,10 @@ mkdir -p "$DEST/Contents/MacOS" "$DEST/Contents/Resources"
 cp "$BIN" "$DEST/Contents/MacOS/$PRODUCT"
 chmod +x "$DEST/Contents/MacOS/$PRODUCT"
 cp "$ROOT/resources/RetroPlugMac-AU-Info.plist" "$DEST/Contents/Info.plist"
+minimum="$(otool -l "$BIN" | awk '$1 == "minos" && !seen++ {print $2}')"
+if [[ -n "$minimum" ]]; then
+  /usr/libexec/PlistBuddy -c "Set :LSMinimumSystemVersion $minimum" "$DEST/Contents/Info.plist"
+fi
 cp "$ROOT/resources/fonts/"* "$DEST/Contents/Resources/" 2>/dev/null || true
 printf 'BNDL????' > "$DEST/Contents/PkgInfo"
 
@@ -81,8 +87,12 @@ if ! mv "$STAGING" "$TARGET"; then
   exit 1
 fi
 rm -rf "$BACKUP" "$LEGACY_BACKUP"
-killall -9 AudioComponentRegistrar 2>/dev/null || true
-
-echo "Installed: $TARGET"
+case "$INSTALL_DIR" in
+  "$HOME/Library/Audio/Plug-Ins/Components"|/Library/Audio/Plug-Ins/Components)
+    killall -9 AudioComponentRegistrar 2>/dev/null || true
+    echo "Installed: $TARGET"
+    echo "Validate with: auval -v aumu 2wvF Tmtt"
+    ;;
+  *) echo "Staged: $TARGET" ;;
+esac
 file "$TARGET/Contents/MacOS/$PRODUCT"
-echo "Validate with: auval -v aumu 2wvF Tmtt"

@@ -43,28 +43,23 @@ function RetroPlug.onDrop(paths)
 	local savs = {}
 
 	for _, v in ipairs(paths) do
-		local ext = pathutil.ext(v)
+		local ext = (pathutil.ext(v) or ""):lower()
 		if ext == "retroplug" or ext == "rplg" then table.insert(projects, v) end
-		if ext == "gb" then table.insert(roms, v) end
+		if ext == "gb" or ext == "gbc" or ext == "zip" then table.insert(roms, v) end
 		if ext == "sav" then table.insert(savs, v) end
 	end
 
 	if #projects > 0 then
-		Project.load(projects[1])
+		menuutil.handleError(Project.load(projects[1]), "load", "project")
 		return true
 	elseif #roms > 0 then
-		local system = Project.getSelected()
-
-		if system ~= nil then
-			system:loadRom(roms[1])
-		else
-			Project.addSystem():loadRom(roms[1])
-		end
+		local err = Project.loadRom(roms[1], Project.getSelectedIndex())
+		menuutil.handleError(err, "load", "ROM")
 
 		return true
 	elseif #savs > 0 then
 		local system = Project.getSelected()
-		if system ~= nil then system:loadSram(savs[1], true) end
+		if system ~= nil then menuutil.handleError(system:loadSram(savs[1], true), "load", "SAV") end
 		return true
 	end
 

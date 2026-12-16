@@ -44,5 +44,6 @@ enum class DialogType {
 	None,
 	Load,
 	Save,
-	Directory
+	Directory,
+	Error
 };

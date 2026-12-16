@@ -32,7 +32,8 @@ struct DialogRequest {
 	DialogType type = DialogType::None;
 	std::vector<FileDialogFilters> filters;
 	std::string fileName;
-	bool multiSelect;
+	std::string message;
+	bool multiSelect = false;
 };
 
 std::vector<tstring> BasicFileOpen(UiHandle* ui, const std::vector<FileDialogFilters>& filters, bool multiSelect = false, bool foldersOnly = false);

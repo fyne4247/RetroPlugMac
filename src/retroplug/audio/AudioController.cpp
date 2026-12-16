@@ -131,7 +131,8 @@ void AudioController::fetchState(const FetchStateRequest& req, FetchStateRespons
 bool AudioController::getSram(SystemIndex idx, DataBuffer<char>* target) {
 	std::scoped_lock l(_lock);
 	SameBoyPlugPtr instance = _processingContext.getSystem(idx);
-	if (instance) {
+	if (instance && target) {
+		target->resize(instance->sramSize());
 		return instance->saveSram(target->data(), target->size());
 	} else {
 		std::cout << "Failed to fetch SRAM from instance " << idx << ": instance does not exist" << std::endl;
@@ -145,17 +146,13 @@ bool AudioController::enqueueMidi(int offset, int status, int data1, int data2) 
 }
 
 void AudioController::onMenu(SystemIndex idx, std::vector<Menu*>& menus) {
-	auto ctx = _lua;
-	if (ctx) {
-		// TODO: This mutex is temporary until I find a good way of sending context menus
-		// across threads!
-		std::scoped_lock lock(_lock);
-		ctx->onMenu(idx, menus);
+	std::scoped_lock lock(_lock);
+	if (_lua) {
+		_lua->onMenu(idx, menus);
 	}
 }
 
 void AudioController::process(float** outputs, size_t frameCount) {
-	auto ctx = _lua;
 	// TODO: This mutex is temporary until I find a good way of sending context menus
 	// across threads!
 	std::unique_lock lock(_lock, std::try_to_lock);
@@ -163,6 +160,10 @@ void AudioController::process(float** outputs, size_t frameCount) {
 		return;
 	}
 
+	// A restore or a changed routing must apply to the very first MIDI
+	// event of this block, before the Lua controller dispatches it.
+	_node->pull();
+	auto ctx = _lua;
 	AudioMidiEvent midi;
 	while (_midiQueue.try_dequeue(midi)) {
 		if (ctx && ctx->isValid()) {

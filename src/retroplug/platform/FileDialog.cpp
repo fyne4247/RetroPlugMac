@@ -143,10 +143,30 @@ namespace igraphics {
 struct IGraphics;
 }
 
+// The Lua filter list starts with the combined filter when more than
+// one type is allowed. Cocoa expects plain, space-separated extensions.
+static std::string macExtensions(const std::vector<FileDialogFilters>& filters) {
+	if (filters.empty()) return {};
+	const auto& patterns = filters.front().extensions;
+	std::string types;
+	for (size_t start = 0; start < patterns.size();) {
+		const auto end = patterns.find(';', start);
+		auto type = patterns.substr(start, end - start);
+		if (type.compare(0, 2, "*.") == 0) type.erase(0, 2);
+		if (!type.empty() && type != "*") {
+			if (!types.empty()) types += ' ';
+			types += type;
+		}
+		if (end == std::string::npos) break;
+		start = end + 1;
+	}
+	return types;
+}
+
 std::vector<tstring> BasicFileOpen(IGraphics* ui, const std::vector<FileDialogFilters>& filters, bool multiSelect, bool foldersOnly) {
 	WDL_String fileName;
 	WDL_String path;
-	ui->PromptForFile(fileName, path, EFileAction::Open);
+	ui->PromptForFile(fileName, path, EFileAction::Open, macExtensions(filters).c_str());
 
 	std::vector<tstring> ret;
 	if (path.GetLength() > 0 && fileName.GetLength() > 0) {
@@ -159,7 +179,7 @@ std::vector<tstring> BasicFileOpen(IGraphics* ui, const std::vector<FileDialogFi
 tstring BasicFileSave(IGraphics* ui, const std::vector<FileDialogFilters>& filters, const tstring& fileName) {
 	WDL_String f(ws2s(fileName).c_str());
 	WDL_String path;
-	ui->PromptForFile(f, path, EFileAction::Save);
+	ui->PromptForFile(f, path, EFileAction::Save, macExtensions(filters).c_str());
 
 	return tstr(f.Get());
 }

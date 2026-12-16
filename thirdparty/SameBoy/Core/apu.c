@@ -193,6 +193,7 @@ static void render(GB_gameboy_t *gb)
     GB_sample_t output = {0, 0};
 
     unrolled for (unsigned i = 0; i < GB_N_CHANNELS; i++) {
+        const GB_sample_t before = output;
         double multiplier = CH_STEP;
         
         if (gb->model <= GB_MODEL_CGB_E) {
@@ -228,6 +229,12 @@ static void render(GB_gameboy_t *gb)
             output.right += (signed long) gb->apu_output.summed_samples[i].right * multiplier
                             / gb->apu_output.cycles_since_render;
             gb->apu_output.summed_samples[i] = (GB_sample_t){0, 0};
+        }
+        if (gb->apu_output.channel_filter) {
+            GB_sample_t channel = {output.left - before.left, output.right - before.right};
+            gb->apu_output.channel_filter(gb, (GB_channel_t)i, &channel);
+            output.left = before.left + channel.left;
+            output.right = before.right + channel.right;
         }
         gb->apu_output.last_update[i] = 0;
     }

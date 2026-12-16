@@ -35,7 +35,7 @@ void luawrappers::registerRetroPlug(sol::state& s) {
 	s.create_named_table("nativeshell",
 		"getConfigPath", []() { return ws2s(getConfigPath().wstring()); },
 		"getContentPath", [](const tstring& path) { return ws2s(getContentPath(path).wstring()); }
-		#ifdef WIN32
+		#if defined(WIN32) || defined(RP_MACOS)
 		,"openShellFolder", openShellFolder
 		#endif
 	);
@@ -55,6 +55,13 @@ void luawrappers::registerRetroPlug(sol::state& s) {
 		"romData", &SystemDesc::romData,
 		"sramData", &SystemDesc::sramData,
 		"stateData", &SystemDesc::stateData,
+		"clearCartridgeState", [](SystemDesc& d) {
+			// A duplicate can still own the old buffers.
+			d.stateData.reset();
+			d.sramData.reset();
+			d.sramPath.clear();
+			d.audioComponentState.clear();
+		},
 		"fastBoot", &SystemDesc::fastBoot,
 		"keyInputConfig", &SystemDesc::keyInputConfig,
 		"padInputConfig", &SystemDesc::padInputConfig,

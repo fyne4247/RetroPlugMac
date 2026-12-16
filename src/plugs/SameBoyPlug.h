@@ -1,7 +1,10 @@
 #pragma once
 
+#include "MgbNoteEdges.h"
+#include <cstdint>
 #include <vector>
 #include <queue>
+#include <deque>
 
 #include "retroplug/Messages.h"
 
@@ -29,9 +32,8 @@ struct OffsetButton {
 };
 
 struct OffsetByte {
-	int offset;
-	char byte;
-	int bitCount;
+	uint64_t frame;
+	uint8_t byte;
 };
 
 struct GameboySample {
@@ -61,18 +63,22 @@ struct SameBoyPlugState {
 	std::vector<GameboySample> audioBuffer;
 	size_t currentAudioFrames = 0;
 	std::queue<OffsetButton> buttonQueue;
-	std::queue<OffsetByte> serialQueue;
+	std::deque<OffsetByte> serialQueue;
+	uint64_t serialFrame = 0;
 	bool vblankOccurred = false;
 	int linkTicksRemain = 0;
 
 	GameboyModel model = GameboyModel::Auto;
 	bool fastBoot = false;
+	unsigned bootPadWrites = 0;
 
 	int processTicks = 0;
 
 	std::vector<SameBoyPlugState*> linkTargets;
 
-	bool bitToSend;
+	bool bitToSend = true;
+	MgbNoteEdges noteEdges{};
+	bool isMgb = false;
 };
 
 class SameBoyPlug {
@@ -117,6 +123,9 @@ public:
 
 	void loadRom(const char* data, size_t size, const SameBoySettings& settings, bool fastBoot);
 
+	// Call only on a newly prepared cartridge, before attaching it to audio.
+	void finishMgbBoot();
+
 	bool watchRom() const { return false; }
 
 	Dimension2 getDimensions() const { return _dimensions; }
@@ -130,7 +139,7 @@ public:
 
 	const SameBoySettings& getSettings() const { return _settings; }
 
-	void setSettings(const SameBoySettings& settings) { _settings = settings; }
+	void setSettings(const SameBoySettings& settings);
 
 	void reset(GameboyModel model, bool fast);
 
@@ -144,7 +153,7 @@ public:
 
 	size_t sramSize();
 
-	size_t saveSram(char* data, size_t size);
+	bool saveSram(char* data, size_t size);
 
 	DataBuffer<char> getSramData();
 

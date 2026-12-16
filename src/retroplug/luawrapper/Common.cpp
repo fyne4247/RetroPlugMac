@@ -98,7 +98,8 @@ void luawrappers::registerCommon(sol::state& s) {
 	s.new_enum("DialogType",
 		"Load", DialogType::Load,
 		"Save", DialogType::Save,
-		"Directory", DialogType::Directory
+		"Directory", DialogType::Directory,
+		"Error", DialogType::Error
 	);
 
 	s.new_enum("HostType",
@@ -154,7 +155,8 @@ void luawrappers::registerCommon(sol::state& s) {
 	s.new_usertype<SameBoySettings>("SameBoySettings",
 		"model", &SameBoySettings::model,
 		"gameLink", &SameBoySettings::gameLink,
-		"skipBootRom", &SameBoySettings::skipBootRom
+		"skipBootRom", &SameBoySettings::skipBootRom,
+		"softenMgbNotes", &SameBoySettings::softenMgbNotes
 	);
 
 	s.new_usertype<Project>("NativeProject",
@@ -238,7 +240,8 @@ void luawrappers::registerCommon(sol::state& s) {
 		"type", &DialogRequest::type,
 		"filters", &DialogRequest::filters,
 		"multiSelect", &DialogRequest::multiSelect,
-		"fileName", &DialogRequest::fileName
+		"fileName", &DialogRequest::fileName,
+		"message", &DialogRequest::message
 	);
 
 	s.new_usertype<MouseMod>("MouseMod",

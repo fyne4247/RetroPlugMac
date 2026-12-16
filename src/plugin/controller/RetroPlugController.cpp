@@ -1,12 +1,14 @@
 #include "RetroPlugController.h"
+#include "model/ControllerBus.h"
 
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
-#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
 //#include <spdlog/sinks/msvc_sink.h>
 
 #include "config.h"
 #include "platform/Path.h"
+#include "platform/Platform.h"
 #include "resource.h"
 
 #include "luawrapper/generated/CompiledScripts.h"
@@ -44,7 +46,9 @@ RetroPlugController::RetroPlugController(double sampleRate)
 	auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 	console_sink->set_level(spdlog::level::debug);
 
-	auto file_sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>((configPath / "log.txt").string(), true);
+	// A new AU instance should not erase the log for an existing one.
+	auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+		(configPath / "log.txt").string(), 1024 * 1024, 1);
 	file_sink->set_level(spdlog::level::info);
 
 	//auto msvc_sink = std::make_shared<spdlog::sinks::msvc_sink_st>();
@@ -56,29 +60,7 @@ RetroPlugController::RetroPlugController(double sampleRate)
 	spdlog::set_default_logger(logger);
 	spdlog::flush_every(std::chrono::seconds(5));
 
-	_bus.addCall<calls::LoadRom>(4);
-	_bus.addCall<calls::SwapSystem>(4);
-	_bus.addCall<calls::TakeSystem>(4);
-	_bus.addCall<calls::DuplicateSystem>(1);
-	_bus.addCall<calls::ResetSystem>(4);
-	_bus.addCall<calls::TransmitVideo>(16);
-	_bus.addCall<calls::UpdateProjectSettings>(4);
-	_bus.addCall<calls::UpdateSystemSettings>(4);
-	_bus.addCall<calls::PressButtons>(32);
-	_bus.addCall<calls::FetchState>(4);
-	_bus.addCall<calls::ContextMenuResult>(1);
-	_bus.addCall<calls::SwapLuaContext>(4);
-	_bus.addCall<calls::SetActive>(4);
-	_bus.addCall<calls::SetRom>(4);
-	_bus.addCall<calls::SetSram>(4);
-	_bus.addCall<calls::SetState>(4);
-	_bus.addCall<calls::EnableRendering>(1);
-	_bus.addCall<calls::SramChanged>(4);
-
-	_proxy.setNode(_bus.createNode(NodeTypes::Ui, { NodeTypes::Audio }));
-	_audioController.setNode(_bus.createNode(NodeTypes::Audio, { NodeTypes::Ui }));
-
-	_bus.start();
+	connectControllers(_bus, _proxy, _audioController);
 
 #ifndef __EMSCRIPTEN__
 	memset(_padButtons, 0, sizeof(_padButtons));
@@ -95,11 +77,17 @@ RetroPlugController::RetroPlugController(double sampleRate)
 
 	_proxy.setScriptDirs(configDir.string(), scriptPath.string());
 
-	if (fs::exists(scriptPath)) {
-		_scriptWatcher.addWatch(scriptPath.string(), &_listener, true);
+	try {
+		_scriptWatcher.addWatch(configDir.string(), &_listener, true);
+#ifndef COMPILE_LUA_SCRIPTS
+		if (fs::exists(scriptPath)) {
+			_scriptWatcher.addWatch(scriptPath.string(), &_listener, true);
+		}
+#endif
+	} catch (const FW::Exception& error) {
+		// Losing live reload must not prevent the host from opening a project.
+		spdlog::warn("Could not watch files for changes: {}", error.what());
 	}
-
-	_scriptWatcher.addWatch(configDir.string(), &_listener, true);
 }
 
 RetroPlugController::~RetroPlugController() {

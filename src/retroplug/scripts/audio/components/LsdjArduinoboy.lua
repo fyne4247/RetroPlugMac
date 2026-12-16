@@ -27,14 +27,11 @@ local LsdjArduinoboy = component({
 })
 
 local function isLsdj(system)
-	return system.desc.romName:match("LSDj*") ~= nil
-end
-
-function LsdjArduinoboy.requires()
-	return System ~= nil and isLsdj(System)
+	return system ~= nil and system.desc.romName:match("^LSDj") ~= nil
 end
 
 function LsdjArduinoboy.onMenu(menu)
+	if not isLsdj(System) then return end
 	local state = System.state.arduinoboy
 	return menu
 		:subMenu("LSDj")
@@ -55,7 +52,7 @@ function LsdjArduinoboy.onTransportChanged(running)
 	for _, system in ipairs(Project.systems) do
 		local state = system.state.arduinoboy
 
-		if state ~= nil then
+		if isLsdj(system) and state ~= nil then
 			if state.syncMode == LsdjSyncModes.MidiMap then
 				state.playing = running
 			end
@@ -91,13 +88,14 @@ end
 
 function LsdjArduinoboy.onPpq(ppq, offset)
 	for _, system in ipairs(Project.systems) do
-		if system.state.arduinoboy ~= nil then
+		if isLsdj(system) and system.state.arduinoboy ~= nil then
 			processSync(system, offset)
 		end
 	end
 end
 
 function LsdjArduinoboy.onMidi(system, msg)
+	if not isLsdj(system) or not system.state.arduinoboy then return end
 	local state = system.state.arduinoboy
 
 	local status = msg.status

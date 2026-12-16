@@ -3,9 +3,10 @@ local log = require("log")
 
 local function handleError(err, action, name)
 	if err ~= nil then
-		--dialog.error(err, "Failed to " .. action .. " " .. name)
-		log.error("Failed to " .. action .. " " .. name .. ":", err)
-		log.error(debug.traceback())
+		local details = type(err) == "table" and err.msg or tostring(err)
+		local message = "Could not " .. action .. " " .. name .. ".\n" .. details
+		log.error(message)
+		dialog.showError(message)
 	end
 end
 

@@ -13,10 +13,12 @@ namespace micromsg {
 
 	public:
 		UniquePtr(): _controlBlock(nullptr) {}
-		UniquePtr(UniquePtr&& other) noexcept { *this = other; }
+		UniquePtr(UniquePtr&& other) noexcept : _controlBlock(other._controlBlock) { other._controlBlock = nullptr; }
 		~UniquePtr() { release(); }
 
 		UniquePtr& operator=(UniquePtr&& other) noexcept {
+			if (this == &other) return *this;
+			release();
 			_controlBlock = other._controlBlock;
 			other._controlBlock = nullptr;
 			return *this;

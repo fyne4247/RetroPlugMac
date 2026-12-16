@@ -1,4 +1,5 @@
 local config = require "config"
+local macTarget = os.getenv("MACOSX_DEPLOYMENT_TARGET") or "10.9"
 newoption {
 	trigger = "emscripten",
 	description = "Build with emscripten"
@@ -31,23 +32,23 @@ iplug2.workspace "RetroPlug"
 		defines { "RP_MACOS", "RP_POSIX" }
 
 		defines {
-			"MACOSX_DEPLOYMENT_TARGET=10.9",
-			"MIN_SUPPORTED_MACOSX_DEPLOYMENT_TARGET=10.9"
+			"MACOSX_DEPLOYMENT_TARGET=" .. macTarget,
+			"MIN_SUPPORTED_MACOSX_DEPLOYMENT_TARGET=" .. macTarget
 		}
 
 		xcodebuildsettings {
-			["MACOSX_DEPLOYMENT_TARGET"] = "10.9",
+			["MACOSX_DEPLOYMENT_TARGET"] = macTarget,
 			["CODE_SIGN_IDENTITY"] = "",
 			["PROVISIONING_PROFILE_SPECIFIER"] = "",
 			["PRODUCT_BUNDLE_IDENTIFIER"] = "com.tommitytom.app.RetroPlug"
 		};
 
 		buildoptions {
-			"-mmacosx-version-min=10.9"
+			"-mmacosx-version-min=" .. macTarget
 		}
 
 		linkoptions {
-			"-mmacosx-version-min=10.9"
+			"-mmacosx-version-min=" .. macTarget
 		}
 
 	configuration { "windows" }
@@ -109,9 +110,8 @@ project "RetroPlug"
 	filter { "system:windows", "files:src/retroplug/luawrapper/**" }
 		buildoptions { "/bigobj" }
 
-	-- Always compile embedded Lua bytecode so Debug/Release both link.
-	-- (Previously Debug excluded these and expected DEBUG_SCRIPTS disk loading.)
-	defines { "COMPILE_LUA_SCRIPTS=1" }
+	filter {}
+	-- Platform.h selects embedded Lua by default in both Debug and Release.
 
 	configuration { "macosx" }
 		files {
@@ -158,7 +158,6 @@ local function retroplugProject()
 		"src",
 		"src/retroplug",
 		"src/plugin",
-		"thirdparty/SameBoy/Core",
 	}
 
 	files {

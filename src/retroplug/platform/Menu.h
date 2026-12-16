@@ -33,6 +33,8 @@ protected:
 	MenuItemBase(MenuItemType type, int id = -1): _type(type), _id(id) {}
 
 public:
+	virtual ~MenuItemBase() = default;
+
 	MenuItemType getType() const { return _type; }
 
 	int getId() const { return _id; }

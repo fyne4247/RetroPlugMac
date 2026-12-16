@@ -57,17 +57,10 @@ public:
 			return file;
 		}
 
-		if (!file) {
-			file = addFile(path);
-		}
-
-		DataBufferPtr data = std::make_shared<DataBuffer<char>>();
-		if (readFile(tstr(path), data.get())) {
-			file->data = data;
-		} else {
-			return nullptr;
-		}
-
+		auto data = std::make_shared<DataBuffer<char>>();
+		if (!readFile(tstr(path), data.get())) return nullptr;
+		if (!file) file = addFile(path);
+		file->data = std::move(data);
 		return file;
 	}
 

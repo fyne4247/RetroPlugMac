@@ -38,7 +38,9 @@ function System:setInputMap(inputMap)
 end
 
 function System:clone()
-	return System.fromSystemDesc(SystemDesc.new(self._desc))
+	local clone = System.fromSystemDesc(SystemDesc.new(self._desc))
+	clone.state = util.deepcopy(self.state)
+	return clone
 end
 
 function System:setSram(data, reset)
@@ -64,62 +66,36 @@ function System:setRom(data, reset)
 	_ctx:setRom(self._desc.idx, data, reset)
 end
 
--- Loads a ROM from a path string, or data buffer.  Rebuilds the
--- component array and resets the emulator.  The 'path' parameter
--- allows you to pass a path for metadata purposes if the value passed
--- to 'data' is a buffer.
+-- Only locating a missing cartridge should continue the old machine state.
 function System:loadRom(data, path)
+	local rom, err = fileutil.readRom(data)
+	if err then return err end
+	if type(data) == "string" then path = data end
+	self:installRom(rom, path)
+end
+
+function System:installRom(rom, path, relink)
 	local d = self._desc
-	d.sramPath = ""
-
-	if d.sramData ~= nil then
-		d.sramData:clear()
-	end
-
-	local fileData, err
-	if type(data) == "string" and pathutil.ext(data) == "zip" then
-		local zipReader = ZipReader.new(data)
-		local entries = zipReader:entries()
-
-		for _, v in ipairs(entries) do
-			if pathutil.ext(v.name) == "gb" then
-				fileData = zipReader:read(v.name)
-
-				if isNullPtr(fileData) then
-					fileData = nil
-					err = Error("Failed to read ROM from zip file (" .. v.name .. ")")
-				else
-					break
+	local name = util.getRomName(rom)
+	if not relink then
+		d:clearCartridgeState()
+		self.state.resumeMgbSnapshot = nil
+		if path and path ~= "" then
+			local savPath = pathutil.changeExt(path, "sav")
+			if fs.exists(savPath) then
+				local savData = fs.load(savPath)
+				if savData ~= nil and not isNullPtr(savData) then
+					d.sramPath = savPath
+					d.sramData = savData
 				end
 			end
 		end
-	else
-		fileData, err = fileutil.loadPathOrData(data)
 	end
-
-	if err ~= nil then return err end
-
-	if type(data) == "string" then path = data end
-
 	d.systemType = SystemType.SameBoy
 	d.state = SystemState.Initialized
-	d.romData = fileData
-	d.romName = util.getRomName(fileData)
-
-	if path ~= nil then
-		d.romPath = path
-
-		local savPath = pathutil.changeExt(path, "sav")
-		if fs.exists(savPath) == true then
-			local savData = fs.load(savPath, false)
-
-			if savData ~= nil then
-				d.sramPath = savPath
-				d.sramData = savData
-			end
-		end
-	end
-
+	d.romData = rom
+	d.romName = name
+	d.romPath = path or ""
 	_ctx:loadRom(d)
 end
 
@@ -131,6 +107,7 @@ function System:loadSram(data, reset, path)
 		path = data
 		data = fs.load(path)
 	end
+	if isNullPtr(data) then return Error("Failed to read cartridge save") end
 
 	if path ~= nil then
 		self._desc.sramPath = path
@@ -144,10 +121,8 @@ end
 function System:loadState(data, reset)
 	if type(data) == "string" then
 		data = fs.load(data)
-		if data == nil then
-			return Error("Failed to load state: " .. data .. " not valid")
-		end
 	end
+	if isNullPtr(data) then return Error("Failed to read emulator state") end
 
 	--self:emit("onStateLoad", data)
 
@@ -164,15 +139,15 @@ function System:saveSram(path)
 	end
 
 	if path == nil or path == "" then
-		log.error("Failed to write .sav - Failed to get a path to save to!")
-		return
+		return Error("Choose a location with Save .sav As...")
 	end
 
 	log.info("Saving SRAM to " .. path)
 
-	self._desc.sramPath = path
-
-	return fs.save(path, self._desc.sramData)
+	if not _ctx:updateSram(self._desc.idx) then return Error("No cartridge save data available") end
+	local err = fs.save(path, self._desc.sramData)
+	if not err then self._desc.sramPath = path end
+	return err
 end
 
 function System:saveRom(path)
@@ -189,14 +164,12 @@ function System:saveState(path)
 	local req = FetchStateRequest.new()
 	req.systems[self._desc.idx + 1] = ResourceType.State
 
+	local result = Error("No emulator state available")
 	_ctx:fetchResources(req, function(systemStates)
 		local data = systemStates.states[self._desc.idx + 1]
-		if not isNullPtr(data) then
-			return fs.save(path, data)
-		else
-			log.error("Failed to fetch state at index " .. self._desc.idx);
-		end
+		if not isNullPtr(data) then result = fs.save(path, data) end
 	end)
+	return result
 end
 
 function System:sram()

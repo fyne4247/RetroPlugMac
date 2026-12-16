@@ -25,16 +25,63 @@ NOTE: Depending on your system configuration, you may need to install the [lates
 
 ## Usage
 
-- Double click to open file browser, or drag a rom on to the UI to load
-- A .sav with the same name as your rom will be loaded if it is present
-- Right click to bring up a menu with various options
-- The emulator state is saved in to the project file in your DAW when you hit save, which will persist your changes.  **YOUR .sav IS NOT AUTO SAVED**.  If you want to save out the .sav then do so from the SRAM context menu.
-- For mGB, the usual Arduinoboy rules apply: https://github.com/trash80/mGB - no additional config needed, just throw notes at it!
-- For LSDj, an additional menu will appear in the settings menu, allowing you to set sync modes (Arduinoboy emulation)
+Double-click the screen to choose a cartridge or drag a ROM onto it. A matching
+`.sav` file is loaded if present. Right-click the screen for controls. For
+[mGB](https://github.com/trash80/mGB), MIDI channels 1 and 2 play pulses, 3
+plays the wave channel, 4 plays noise and 5 plays polyphonically. For LSDj,
+choose a sync mode in its additional menu.
+
+### Wave64 cartridges
+
+With the separate Wave64 build of mGB, play on MIDI channel 3. Start with
+MIDI note 57 for a pitch near 220 Hz. The shape number on the cartridge is
+hexadecimal. For example, shape `20` is the first vowel.
+
+| Sound | Cartridge display | CC1 values |
+| --- | --- | --- |
+| Original mGB | 00–0F | 0–31 |
+| New classics | 10–1F | 32–63 |
+| Vowels | 20–3F | 64–127 |
+
+Each pair of CC1 values selects one shape. A CC2 sweep from 0 to 127 plays
+only the vowels, from ah through eh, ee, oh and oo and back toward ah. Use
+one control at a time. The most recent one determines the sound. The vowel
+colors rise and fall with the pitch. Existing mGB automation uses a different
+mapping, so try this cartridge on a fresh instrument track.
+
+In Logic, set the instrument track’s MIDI Out Channel to 3 when playing
+Wave64 alone. If you combine regions from several imported tracks, check
+the Event List afterward. Logic can change their channels and pitches.
+Use the ready-to-play project or preset to skip the cartridge splash.
+For a fresh mGB cartridge with skipBootRom enabled, the plug-in prepares
+the cartridge during loading so the first MIDI note can play. Regular
+manual boot still shows the original startup sequence.
+
+### Softer mGB notes
+
+Right-click the mGB screen and choose **Settings → Soften mGB note edges**.
+Use this when a quiet note starts or ends with a loud tick. The option removes
+the level jump from the simulated sound circuit, then fades in each voice over
+4 milliseconds and fades it out over 1 millisecond. Held voices keep playing.
+It defaults to off, applies only to the selected mGB system, and saves with the
+project. If you use two systems, set it separately on each.
+
+### Saving sounds
+
+Saving the host project includes the plug-in session. To export a separate
+cartridge save, use **System → Save .sav As...**. The plug-in leaves the original
+`.sav` alone until you explicitly save it. mGB uses 32 KiB of cartridge memory.
+
+Under **Project → Save Options**, **Prefer State** resumes the running machine.
+**Prefer SRAM** boots the cartridge with its saved presets. Older mGB projects
+that carried an empty cartridge save keep resuming their snapshot until you
+choose a save preference. **Include ROM** lets a project reopen without locating
+the original cartridge file.
 
 ## Configuration
 RetroPlug is configurable with Lua configuration files.  The configuration files are written on first load if they do not exist, and will be written to the following locations:
 - Windows: `C:\Users\USERNAME\AppData\Roaming\RetroPlug`
+- macOS: `~/Library/Application Support/RetroPlug/0.3`
 
 You can get to this folder quickly by using the `Settings -> Open Settings Folder...` option in the context menu.
 
@@ -75,7 +122,7 @@ Additionally, `Tab` / `Pad Y` can be used to move between instances when multipl
 
 ### Logic Pro keyboard profile
 
-The macOS build includes a `Logic Pro (Z/X/A/S)` keyboard profile with `Z = B`, `X = A`, `A = Select`, `S = Start`, and the arrow keys as the D-pad. Select it by right-clicking the plugin display and choosing `Settings -> Keyboard -> Logic Pro (Z/X/A/S)`.
+The macOS build ships with the `Logic Pro (Z/X/A/S)` keyboard profile as the **default** key map (`Z = B`, `X = A`, `A = Select`, `S = Start`, arrow keys as the D-pad). To switch to another profile, right-click the plugin display and choose `Settings -> Keyboard`. The default can be changed in `config.lua` (the `system.input.key` field).
 
 Click the plugin display to give it keyboard focus. While focused, unmodified keys are captured by RetroPlug instead of triggering Logic's key commands. Standard macOS Command shortcuts continue to reach Logic, except for RetroPlug's documented save and LSDj cut/copy/paste shortcuts.
 
@@ -105,34 +152,29 @@ LeftStickLeft, LeftStickRight, LeftStickDown, LeftStickUp, RightStickLeft, Right
 
 All key/button names are CASE SENSITIVE!
 
-## Multiple Instances
-You can load multiple instances of the emulator in a single window, and link them with virtual link cables.  The goal of this feature is to offer a streamlined way of working with multiple instances of LSDj.  You can create an additional emulator instance using the `Project -> Add Instance` submenu.  Choose one of the following options:
-- **Load ROM...** - Loads a ROM from disk in to the new instance.
-- **Duplicate** - Creates an exact copy of the currently active instance by coying its state.
+## Multiple systems
 
-Additional information:
-- You can create up to 4 instances.
-- Instances are linked when the `Game Link` option is enabled.  This has to be done on every instance that is to be linked.
-- Using the default keyboard layout, you can move between instances with the `Tab` key.
+Use **Project → Add System** to load a cartridge or duplicate the selected
+system, up to four screens. Use `Tab` to switch screens with the default
+keyboard map. To link LSDj systems, turn on **Game Link** on each one.
 
-### Audio Routing
-By default, the output of all instances will be summed together in to a single stereo output.  The `Project -> Audio Routing` menu contains additional options for audio routing:
+### Audio routing
 
-- **Stereo Mixdown** - The default option.  Mixes the audio of all instances in to two stereo channels.
-- **Two Channels Per Instance** - Each instance will output on its own 2 channels.  Instance 1 will output on channels 1-2, instance 2 will output on channels 3-4, etc.  This may require additional configuration in your DAW.  _This feature is not available in the standalone version._
+This Mac Audio Unit mixes all screens to a single stereo output. Use separate
+plug-in tracks if you want independent faders or effects.
 
-### MIDI Routing
-By default, each instance receives all MIDI messages received on all channels.  The `Project -> MIDI Routing` menu contains additional options for MIDI routing:
+### MIDI routing
 
-- **All Channels to All Instances** - The default option.  Sends all messages received to all instances.
-    - A usage example for this mode could be using LSDj in the Arduinoboy MIDI sync mode, where you want multiple instances to sync to a single `C-2` note on.
-- **Four Channels Per Instance** - Evenly maps MIDI channels across up to four instances.
-    - The first instance will receive channels 1-4, the second will receive channels 5-8, etc.
-    - This is handy for mGB, since it allows you to evenly split all 16 MIDI channels across 4 mGB instances.
-    - Also useful for LSDj in MIDI Map mode, since the mode makes use of 2 channels per instance.
-- **One Channel Per Instance** - Similar to the mode above but for more simplistic uses.
-    - The first instance will receive MIDI from channel 1, the second will receive MIDI from channel 2, etc.
-    - A more obvious choice if you want control over individual instances when using the Arduinoboy MIDI sync mode (LSDj).
+Choose **Project → MIDI Routing** to control which screens respond to your notes.
+
+- **All Channels to All Systems** sends the same notes to every screen by
+  default. Two copies of mGB can play the same part together. This mode also
+  lets you reach mGB poly mode on channel 5.
+- **Four Channels Per System** maps channels 1–4 to the first screen, 5–8 to
+  the second, and so on. Each screen receives its group as channels 1–4.
+  For example, use channel 7 to play the second mGB wave channel.
+- **One Channel Per System** maps channels 1–4 to screens 1–4 respectively.
+  Each screen receives its own notes on channel 1.
 
 ### Multi LSDj Setup
 For LSDj versions lower than v6.1.0, one instance of LSDj needs to be set to `MASTER` and the others need to be set to `SLAVE`.  Versions v6.1.0 and above no longer have these modes, but have a singular `LSDJ` mode, where the instance that initiates playing automatically becomes the master.  It appears there may be additional overhead to this new mode that may make things go slightly out of sync - so it is recommended that if you want perfect sync between more than one instance of LSDj that you use one of the MIDI sync modes.  This will sync both instances to your DAW, rather than to each other.
@@ -210,7 +252,57 @@ Prerequisites
 All other dependencies are included in the repository.  Run `configure.bat`, this will write a project to `build/vs2019/RetroPlug.sln`.  Open and build.
 
 ### Mac
-Coming soon!
+Builds an arm64 (Apple Silicon) Audio Unit. Full Xcode is **not** required — the
+Command Line Tools are enough.
+
+Prerequisites
+- Xcode Command Line Tools (`xcode-select --install`)
+- Python 3 and [RGBDS](https://github.com/gbdev/rgbds) (tested with 1.0.4) for the first build. The script builds SameBoy’s replacement boot ROMs from the included sources.
+- The bundled `./premake5-mac` supplies Premake. It runs under Rosetta on Apple Silicon.
+
+To build and test an uninstalled copy on Apple Silicon, run
+
+```sh
+bash scripts/build_au_clt.sh Release
+python3 tests/run_mgb_tests.py /path/to/mGB.gb --editor --leaks --bundle build/au-clt-release/RetroPlugMac.component
+bash tests/run_mac_checks.sh /path/to/mGB.gb release_x64
+```
+
+The release bundle stays in `build/au-clt-release`. For a debug build, omit
+`Release`, the `--bundle` argument and its path, and `release_x64`. Debug builds
+use `build/au-clt`. Both test runners isolate the plug-in’s settings. They
+exercise stereo playback, note timing, project recall, routing and editor
+actions. Omit `--editor` on a machine without a GUI session. The optional
+`--leaks` check uses the macOS leaks utility to check repeated opens and
+closes, including sessions closed before playback. The last command
+also requires Lua 5.3 or newer. Premake calls the configuration `x64` even
+though these scripts build native arm64 code.
+
+If you have built the companion Wave64 cartridge, you can make an offline
+listening page with the local Audio Unit and its matching generated wave table.
+
+```sh
+python3 -B tests/make_wave64_preview.py /path/to/mGB.gb /path/to/nibbles.txt
+```
+
+Open `build/Auditions/Wave64.html` in a browser. The page plays recordings of
+all 64 shapes and two CC2 sweeps. It works without an internet connection.
+Use `--model dmgB` for the original Game Boy or `--soften` to hear the optional
+note treatment. Use `--out` to keep separate previews.
+
+When testing an older component by hand, run the host with
+`CFFIXED_USER_HOME` set to an absolute temporary directory. Older debug
+versions can overwrite keyboard maps and settings at launch.
+
+Installation is optional. Back up your current component and close your audio
+hosts first. This command replaces the current user copy and refreshes the AU
+registry. Use only one installed copy of the instrument.
+
+```sh
+bash scripts/package_au.sh Release "$HOME/Library/Audio/Plug-Ins/Components" \
+  "$PWD/build/gmake2/bin/x64/Release"
+auval -v aumu 2wvF Tmtt
+```
 
 ## Troubleshooting
 Please refrain from asking usage questions in GitHub issues, and use them purely for bugs and feature requests.  If you need help, the official support chat for this plugin is on the PSG Cabal discord channel: https://discord.gg/V3GyA5dtqB

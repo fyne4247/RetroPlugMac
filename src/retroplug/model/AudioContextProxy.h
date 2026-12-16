@@ -45,9 +45,12 @@ public:
 		return &_fileManager;
 	}
 
-	void updateSram(SystemIndex idx) {
-		DataBuffer<char>* buffer = _project.systems[idx]->sramData.get();
-		_audioController->getSram(idx, buffer);
+	bool updateSram(SystemIndex idx) {
+		if (static_cast<size_t>(idx) >= _project.systems.size()) return false;
+		auto buffer = std::make_shared<DataBuffer<char>>();
+		if (!_audioController->getSram(idx, buffer.get())) return false;
+		_project.systems[idx]->sramData = std::move(buffer);
+		return true;
 	}
 
 	void setRenderingEnabled(bool enabled) {
@@ -116,7 +119,7 @@ public:
 		_node = node;
 
 		node->on<calls::TransmitVideo>([&](const VideoStream& buffer) {
-			videoCallback(buffer);
+			if (videoCallback) videoCallback(buffer);
 		});
 
 		node->on<calls::SramChanged>([&](const SetDataRequest& req) {
@@ -205,16 +208,18 @@ public:
 		plug->setDesc({ inst->romName });
 		plug->loadRom(inst->romData->data(), inst->romData->size(), inst->sameBoySettings, inst->fastBoot);
 
-		if (inst->stateData) {
-			plug->loadState(inst->stateData->data(), inst->stateData->size());
-		}
+		const bool restored = inst->stateData
+			&& plug->loadState(inst->stateData->data(), inst->stateData->size());
 
 		if (inst->sramData) {
 			plug->loadSram(inst->sramData->data(), inst->sramData->size(), false);
 		} else {
-			// TODO: Instead of using MAX_STATE_SIZE get the actual SRAM size from the emu
-			inst->sramData = std::make_shared<DataBuffer<char>>(MAX_SRAM_SIZE);
+			inst->sramData = std::make_shared<DataBuffer<char>>(plug->sramSize());
+			plug->saveSram(inst->sramData->data(), inst->sramData->size());
 		}
+
+		// Load preset RAM before the cartridge reads it on startup.
+		if (!restored) plug->finishMgbBoot();
 
 		SystemSwapDesc swap = { inst->idx, plug, std::make_shared<std::string>(inst->audioComponentState) };
 		_node->request<calls::SwapSystem>(NodeTypes::Audio, swap, [inst](const SystemSwapDesc& d) {

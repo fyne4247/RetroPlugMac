@@ -24,11 +24,17 @@ public:
 		: _dataPtr(data), _reserved(size), _size(size), _ownsData(ownsData) {}
 	~DataBuffer() { destroy(); }
 
-	T get(size_t idx) { assert(idx < _size); return _dataPtr[idx]; }
-	void set(size_t idx, T v) { assert(idx < _size); _dataPtr[idx] = v; }
-	int find() {}
+	T get(size_t idx) const {
+		if (idx >= _size) throw std::out_of_range("DataBuffer read exceeds buffer size");
+		return _dataPtr[idx];
+	}
+	void set(size_t idx, T v) {
+		if (idx >= _size) throw std::out_of_range("DataBuffer write exceeds buffer size");
+		_dataPtr[idx] = v;
+	}
 	
 	std::string_view toString() {
+		if (!_size) return {};
 		size_t len = strnlen(_dataPtr, _size);
 		return std::string_view(_dataPtr, len);
 	}
@@ -41,7 +47,7 @@ public:
 		if (size > _size) {
 			throw std::out_of_range("DataBuffer write exceeds buffer size");
 		}
-		memcpy(_dataPtr, source, size * sizeof(T));
+		if (size) memmove(_dataPtr, source, size * sizeof(T));
 	}
 
 	T* data() { return _dataPtr; }
@@ -78,7 +84,7 @@ public:
 	}
 
 	void clear() {
-		memset(_dataPtr, 0, _size * sizeof(T));
+		if (_size) memset(_dataPtr, 0, _size * sizeof(T));
 	}
 
 	void reserve(size_t size) {
@@ -121,7 +127,7 @@ public:
 
 	size_t copyFrom(DataBuffer* other) {
 		size_t writeAmount = std::min(_size, other->size());
-		memcpy(_dataPtr, other->_dataPtr, writeAmount * sizeof(T));
+		if (writeAmount) memmove(_dataPtr, other->_dataPtr, writeAmount * sizeof(T));
 		_size = std::max(_size, writeAmount);
 		return writeAmount;
 	}
@@ -138,6 +144,7 @@ public:
 	}
 
 	DataBuffer& operator=(const DataBuffer& other) {
+		if (this == &other) return *this;
 		if (_ownsData && _dataPtr) {
 			if (other.size() * 2 < _reserved) {
 				destroy();
@@ -150,6 +157,7 @@ public:
 	}
 
 	DataBuffer& operator=(DataBuffer&& other) noexcept {
+		if (this == &other) return *this;
 		destroy();
 
 		_dataPtr = other._dataPtr;

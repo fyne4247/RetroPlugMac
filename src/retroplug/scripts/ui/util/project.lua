@@ -1,4 +1,5 @@
 local fileutil = require("util.file")
+local const = require("const")
 local inpututil = require("util.input")
 local serpent = require("serpent")
 local json = require("json")
@@ -49,7 +50,8 @@ local function readLegacyStateData(base64Data, saveType, version)
 
 			local sramOffset = 0x8425
 			local sramSize = 128 * 1024
-			return stateData:slice(sramOffset, sramSize), "sram"
+			-- A slice borrows storage from stateData, which goes out of scope here.
+			return stateData:slice(sramOffset, sramSize):clone(), "sram"
 		end
 	end
 
@@ -182,6 +184,9 @@ local function upgradeAndValidateProject(projectData, config)
 		return nil, err
 	end
 
+	if #projectData.systems > const.MAX_SYSTEMS then
+		return nil, "Project contains more than four Game Boys"
+	end
 	return projectData, err
 end
 
@@ -214,7 +219,7 @@ local function loadSystemResources(projectData, inst, idx, zip)
 
 	if t.rom == nil or isNullPtr(t.rom) then
 		if fs.exists(inst.romPath) then
-			t.rom = fs.load(inst.romPath)
+			t.rom = fileutil.readRom(inst.romPath)
 		end
 	end
 
@@ -224,7 +229,7 @@ local function loadSystemResources(projectData, inst, idx, zip)
 		end
 	end
 
-	if t.rom == nil or isNullPtr(t.rom) then t.rom = nil; log.warn("Couldn't find ROM") end
+	if not fileutil.isRom(t.rom) then t.rom = nil; log.warn("Missing or incomplete ROM") end
 	--if t.state == nil or isNullPtr(t.state) then t.state = nil; log.warn("Couldn't find state data") end
 	--if t.sram == nil or isNullPtr(t.sram) then t.sram = nil; log.warn("Couldn't find SRAM data") end
 
@@ -250,7 +255,13 @@ local function createProjectSystems(projectData, zip)
 			system.state = SystemState.RomMissing
 		end
 
-		if projectData.settings.saveType == "state" then
+		-- Older mGB archives requested SRAM but stored zero bytes, so they
+		-- actually resumed a snapshot. Preserve that behavior on later saves,
+		-- including in mixed projects, until the user changes Save Options.
+		local resumeMgb = projectData.settings.saveType == "sram" and res.state ~= nil
+			and system.romName:match("^MGB") ~= nil
+			and (not res.sram or inst.uiComponents.resumeMgbSnapshot == true)
+		if projectData.settings.saveType == "state" or resumeMgb then
 			if res.state then
 				log.info("Loading from save state")
 				system.stateData = res.state
@@ -268,10 +279,13 @@ local function createProjectSystems(projectData, zip)
 			end
 		end
 
+		-- The open component map keeps these projects readable in older plug-ins.
+		system.sameBoySettings.softenMgbNotes = inst.uiComponents.softenMgbNotes == true
 		system.audioComponentState = serpent.dump(inst.audioComponents)
 		system.uiComponentState = serpent.dump(inst.uiComponents)
 
 		local sys = System.fromSystemDesc(system)
+		sys.state.resumeMgbSnapshot = resumeMgb or nil
 		sys:setInputMap(inpututil.getInputMap(Globals.inputConfigs, inst.input))
 
 		table.insert(systems, sys)
@@ -358,16 +372,9 @@ end
 local function saveProject(path, projectData, systems, systemStates, zipSettings, includeRom)
 	local ok
 
-	local zip
-	if type(path) == "string" and path ~= "" then
-		zip = ZipWriter.new(path, zipSettings)
-		if not zip:isValid() then return Error("Failed to open output file") end
-	else
-		zip = ZipWriter.new(zipSettings)
-	end
-
-	-- Any bail-out below must still close and release the writer, otherwise a
-	-- file-backed save leaves a partially written project on disk.
+	-- Finish the archive before touching the previous project on disk.
+	local zip = ZipWriter.new(zipSettings)
+	if not zip:isValid() then return Error("Failed to create project archive") end
 	local function fail(msg)
 		zip:close()
 		zip:free()
@@ -396,13 +403,16 @@ local function saveProject(path, projectData, systems, systemStates, zipSettings
 		end
 	end
 
-	zip:close()
-
-	if type(path) == "userdata" then
+	local err
+	if not zip:close() then
+		err = Error("Failed to finish the project archive")
+	elseif type(path) == "userdata" then
 		zip:copyTo(path)
+	else
+		err = fs.save(path, zip:getBuffer())
 	end
-
 	zip:free()
+	return err
 end
 
 return {

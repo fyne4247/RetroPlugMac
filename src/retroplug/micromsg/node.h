@@ -1,7 +1,9 @@
 #pragma once
 
-#include <functional>
+#include <chrono>
+#include <memory>
 #include <sstream>
+#include <thread>
 
 #include "readerwriterqueue.h"
 #include "allocator/allocator.h"
@@ -33,7 +35,7 @@ namespace micromsg {
 	class Node {
 	private:
 		NodeType _type;
-		RequestQueue* _sources[(int)NodeType::COUNT] = { nullptr };
+		std::unique_ptr<RequestQueue> _sources[(int)NodeType::COUNT];
 		Node* _targets[(int)NodeType::COUNT] = { nullptr };
 		Allocator* _alloc = nullptr;
 		std::atomic<bool> _active = false;
@@ -49,12 +51,22 @@ namespace micromsg {
 		template <typename> friend class NodeManager;
 
 	public:
+		~Node() {
+			// The host can dispose an instance before its first audio callback.
+			// Release queued ROMs, contexts and video buffers without invoking
+			// handlers on controllers that are shutting down.
+			for (auto& source : _sources) {
+				Envelope* pending;
+				while (source && source->try_dequeue(pending)) _alloc->free(pending);
+			}
+		}
+
 		void pull() {
 			assert(isValid());
 			assert(_active);
 
 			for (int i = 0; i < (int)NodeType::COUNT; ++i) {
-				RequestQueue* source = _sources[i];
+				RequestQueue* source = _sources[i].get();
 				if (source) {
 					Envelope* envelope;
 					while (source->try_dequeue(envelope)) {
@@ -66,8 +78,8 @@ namespace micromsg {
 								RequestHandlerFunc& c = _handlers->requests[envelope->callTypeId];
 								if (c != nullptr) {
 									Envelope* outEnv = c(envelope, v, *_alloc);
-									if (outEnv) {
-										send((NodeType)i, outEnv);
+									if (outEnv && !send((NodeType)i, outEnv)) {
+										_alloc->free(outEnv);
 									}
 								} else {
 									callTypeError(_type, envelope->callTypeId, _handlers, "handler");
@@ -119,7 +131,8 @@ namespace micromsg {
 			ss << magic_enum::enum_name(_type) << " added handler for " << typeId;
 			std::cout << ss.str() << std::endl;
 
-			_callbacks[typeId] = _funcFactory.alloc(std::forward<std::function<RequestSignature<T>>>(func));
+			if (_callbacks[typeId].isValid()) _funcFactory.free(_callbacks[typeId]);
+			_callbacks[typeId] = _funcFactory.alloc(std::move(func));
 		}
 
 		template <typename RequestT, std::enable_if_t<IsPushType<RequestT>::value, int> = 0>
@@ -158,10 +171,11 @@ namespace micromsg {
 
 			if (envelope->callTypeId == 0) {
 				mm_assert_m(envelope->callTypeId != 0, "Call type not found.  Did you remember to register your call?");
-				return false;
+			} else if (send(target, envelope)) {
+				return true;
 			}
-
-			return send(target, envelope);
+			_alloc->free(envelope);
+			return false;
 		}
 
 		template <typename RequestT, std::enable_if_t<IsPushType<RequestT>::value, int> = 0>
@@ -184,10 +198,11 @@ namespace micromsg {
 
 			if (envelope->callTypeId == 0) {
 				mm_assert_m(envelope->callTypeId != 0, "Call type not found.  Did you remember to register your call?");
-				return false;
+			} else if (send(target, envelope)) {
+				return true;
 			}
-
-			return send(target, envelope);
+			_alloc->free(envelope);
+			return false;
 		}
 
 		template <typename RequestT, std::enable_if_t<!IsPushType<RequestT>::value, int> = 0>
@@ -206,19 +221,21 @@ namespace micromsg {
 				envelope->sourceNodeId = (int)_type;
 				envelope->callTypeId = (int)_handlers->typeIds[TypeId<RequestT>::get()];
 				envelope->message = message; // TODO: Move semantics?
-				envelope->callId = _responderStack.back();
-				_responderStack.pop_back();
 
 				mm_assert_m(envelope->callTypeId != 0, "Call type not found.  Did you remember to register your call?");
 
 				if (envelope->callTypeId != 0) {
-					if (send(target, envelope)) {
-						Responder& r = _responderLookup[envelope->callId];
-						r.callTypeId = envelope->callTypeId;
-						r.func = _funcFactory.alloc(std::forward<std::function<void(const typename RequestT::Return&)>>(cb));
-						return true;
-					}
+					// A successful send transfers ownership immediately. The audio
+					// thread can process and recycle this envelope before send returns.
+					envelope->callId = _responderStack.back();
+					_responderStack.pop_back();
+					Responder& r = _responderLookup[envelope->callId];
+					r.callTypeId = envelope->callTypeId;
+					r.func = _funcFactory.alloc(std::move(cb));
+					if (send(target, envelope)) return true;
+					cleanupResponse(envelope, r);
 				}
+				_alloc->free(envelope);
 			}
 
 			return false;
@@ -252,12 +269,12 @@ namespace micromsg {
 			_alloc = alloc;
 			_handlers = handlers;
 			_callbacks.resize(handlers->requests.size());
-			_funcFactory.init(handlers->responseCount);
+			_funcFactory.init(_callbacks.size() + handlers->responseCount);
 			_responderLookup.resize(handlers->responseCount);
 
 			_responderStack.reserve(handlers->responseCount);
-			for (int i = (int)handlers->responseCount - 1; i > 0; --i) {
-				_responderStack.push_back(i);
+			for (size_t i = handlers->responseCount; i > 0; --i) {
+				_responderStack.push_back(i - 1);
 			}
 		}
 
@@ -266,9 +283,9 @@ namespace micromsg {
 			_targets[(int)nodeType] = target;
 		}
 
-		void setSource(NodeType nodeType, RequestQueue* source) {
+		void setSource(NodeType nodeType, size_t capacity) {
 			assert(!_active);
-			_sources[(int)nodeType] = source;
+			_sources[(int)nodeType] = std::make_unique<RequestQueue>(capacity);
 		}
 
 		void setActive() {
@@ -280,7 +297,7 @@ namespace micromsg {
 			assert((int)target < (int)NodeType::COUNT);
 			Node* targetNode = _targets[(int)target];
 			assert(targetNode);
-			RequestQueue* targetQueue = targetNode->_sources[(int)_type];
+			RequestQueue* targetQueue = targetNode->_sources[(int)_type].get();
 			assert(targetQueue);
 			return targetQueue->try_enqueue(message);
 		}

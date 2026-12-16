@@ -8,7 +8,6 @@ function Serializer.serializeProject(systems, audioSystemStates, projectSettings
 	local t = {
 		retroPlugVersion = _RETROPLUG_VERSION,
 		projectVersion = _PROJECT_VERSION,
-		path = projectSettings.path,
 		settings = util.cloneEnumFields(projectSettings.settings, projectutil.ProjectSettingsFields),
 		systems = {}
 	}
@@ -18,7 +17,8 @@ function Serializer.serializeProject(systems, audioSystemStates, projectSettings
 		if desc.state ~= SystemState.Uninitialized then
 			local inst = util.cloneEnumFields(desc, projectutil.SystemSettingsFields)
 			inst.sameBoy = util.cloneEnumFields(desc.sameBoySettings, projectutil.SameBoySettingsFields)
-			inst.uiComponents = system.state
+			inst.uiComponents = util.deepcopy(system.state)
+			inst.uiComponents.softenMgbNotes = desc.sameBoySettings.softenMgbNotes or nil
 			inst.audioComponents = {}
 
 			inst.input = {

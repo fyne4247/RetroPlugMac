@@ -105,6 +105,14 @@ local function selectDirectory(cb)
 	_view:requestDialog(req)
 end
 
+local function showError(message)
+	if not _view then return end
+	local req = DialogRequest.new()
+	req.type = DialogType.Error
+	req.message = message
+	_view:requestDialog(req)
+end
+
 local function onResult(paths)
 	if _dialogCallback ~= nil then
 		local cb = _dialogCallback
@@ -123,6 +131,7 @@ end
 return {
 	__setup = setup,
 	__onResult = onResult,
+	showError = showError,
 	saveFile = saveFile,
 	loadFile = loadFile,
 	loadFiles = loadFiles,

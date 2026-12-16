@@ -101,6 +101,8 @@ project "SameBoy"
 		SAMEBOY_DIR .. "Core/**.c",
 		XXHASH_DIR .. "*.h",
 		XXHASH_DIR .. "*.c",
+		"../src/plugs/MgbNoteEdges.c",
+		"../src/plugs/MgbNoteEdges.h",
 		"../src/plugs/SameBoyPlug.h",
 		"../src/plugs/SameBoyPlug.cpp",
 	}

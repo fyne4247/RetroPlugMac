@@ -27,7 +27,7 @@ void MenuTool::createMenu(IPopupMenu* target, Menu* source, MenuCallbackMap& cal
 			if (item->isActive()) {
 				if (item->getFunction()) {
 					popupItem->SetTag(callbacks.size());
-					callbacks.push_back([item]() { item->getFunction()(); });
+					callbacks.push_back(item->getFunction());
 				} else {
 					popupItem->SetTag(item->getId());
 				}
@@ -48,7 +48,9 @@ void MenuTool::createMenu(IPopupMenu* target, Menu* source, MenuCallbackMap& cal
 			if (item->isActive()) {
 				if (item->getFunction()) {
 					popupItem->SetTag(callbacks.size());
-					callbacks.push_back([popupItem, item]() { item->getFunction()(!popupItem->GetChecked()); });
+					callbacks.push_back([action = item->getFunction(), checked = item->getChecked()] {
+						action(!checked);
+					});
 				} else {
 					popupItem->SetTag(item->getId());
 				}
@@ -65,7 +67,7 @@ void MenuTool::createMenu(IPopupMenu* target, Menu* source, MenuCallbackMap& cal
 
 				if (item->getFunction()) {
 					popupItem->SetTag(callbacks.size());
-					callbacks.push_back([item, i]() { item->getFunction()(i); });
+					callbacks.push_back([action = item->getFunction(), i] { action(static_cast<int>(i)); });
 				} else if (item->getId() != -1) {
 					popupItem->SetTag(item->getId() + i);
 				}

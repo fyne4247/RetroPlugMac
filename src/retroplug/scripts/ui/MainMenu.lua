@@ -3,7 +3,7 @@ local menuutil = require("util.menu")
 local inpututil = require("util.input")
 local pathutil = require("pathutil")
 local filters = require("filters")
-local fs = require("fs")
+local fileutil = require("util.file")
 local Globals = require("Globals")
 
 local NO_ACTIVE_SYSTEM = 0
@@ -13,32 +13,18 @@ local MainMenu = {}
 
 function MainMenu.loadProjectOrRom()
 	return menuutil.loadHandler({ filters.PROJECT_FILTER, filters.ROM_FILTER, filters.ZIPPED_ROM_FILTER }, "project", function(path)
-		local ext = pathutil.ext(path)
+		local ext = (pathutil.ext(path) or ""):lower()
 		if ext == "rplg" or ext == "retroplug" then
 			return Project.load(path)
 		elseif ext == "gb" or ext == "gbc" or ext == "zip" then
-			Project.clear()
-			return Project.addSystem():loadRom(path)
+			return Project.loadRom(path, NO_ACTIVE_SYSTEM, nil, true)
 		end
 	end)
 end
 
 local function loadRom(idx, model)
 	return menuutil.loadHandler({ filters.ROM_FILTER, filters.ZIPPED_ROM_FILTER }, "ROM", function(path)
-		local system
-
-		if idx == NO_ACTIVE_SYSTEM then
-			system = Project.addSystem()
-		else
-			system = Project.systems[idx]
-		end
-
-		if system ~= nil then
-			system._desc.sameBoySettings.model = model
-			system:loadRom(path)
-		else
-			log.error("Failed to load ROM, system index does not exist:", idx)
-		end
+		return Project.loadRom(path, idx, model)
 	end)
 end
 
@@ -88,7 +74,12 @@ local function projectMenu(menu)
 		:action("Save As...", saveProject(true))
 		:separator()
 		:subMenu("Save Options")
-			:multiSelect({ "Prefer SRAM", "Prefer State" }, settings.saveType, function(v) settings.saveType = v end)
+			:multiSelect({ "Prefer SRAM", "Prefer State" }, settings.saveType, function(v)
+				settings.saveType = v
+				for _, system in ipairs(Project.systems) do
+					system.state.resumeMgbSnapshot = nil
+				end
+			end)
 			:separator()
 			:select("Include ROM", settings.includeRom, function(v) settings.includeRom = v end)
 			:parent()
@@ -107,14 +98,10 @@ local function projectMenu(menu)
 			:multiSelect({ "1x", "2x", "3x", "4x" }, settings.zoom - 1, function(v) settings.zoom = v + 1 end)
 			:parent()
 		:separator()
+		-- This build declares only stereo output. Keep older routing
+		-- values in project files without offering an ineffective switch.
 		:subMenu("Audio Routing")
-			:multiSelect({
-				"Stereo Mixdown",
-				"Two Channels Per System"
-			}, settings.audioRouting, function(v)
-				settings.audioRouting = v
-				Project.updateSettings()
-			end)
+			:title("Stereo Mixdown (all systems)")
 			:parent()
 		:subMenu("MIDI Routing")
 			:multiSelect({
@@ -131,15 +118,15 @@ local function systemMenu(menu, system)
 	menu:action("Load ROM...", loadRom(system.desc.idx + 1, GameboyModel.Auto))
 		:subMenu("Load ROM As")
 			:action("AGB...", loadRom(system.desc.idx + 1, GameboyModel.Agb))
-			:action("CGB C...", loadRom(system.desc.idx + 1, GameboyModel.CgbC))
-			:action("CGB E (default)...", loadRom(system.desc.idx + 1, GameboyModel.CgbE))
+			:action("CGB C (default)...", loadRom(system.desc.idx + 1, GameboyModel.CgbC))
+			:action("CGB E...", loadRom(system.desc.idx + 1, GameboyModel.CgbE))
 			:action("DMG B...", loadRom(system.desc.idx + 1, GameboyModel.DmgB))
 			:parent()
 		:action("Reset", function() system:reset() end)
 		:subMenu("Reset As")
 			:action("AGB", function() system:reset(GameboyModel.Agb) end)
-			:action("CGB C", function() system:reset(GameboyModel.CgbC) end)
-			:action("CGB E (default)", function() system:reset(GameboyModel.CgbE) end)
+			:action("CGB C (default)", function() system:reset(GameboyModel.CgbC) end)
+			:action("CGB E", function() system:reset(GameboyModel.CgbE) end)
 			:action("DMG B", function() system:reset(GameboyModel.DmgB) end)
 			:parent()
 		:separator()
@@ -160,11 +147,11 @@ end
 function MainMenu.findMissingRom(romPath)
 	dialog.loadFile({ filters.ROM_FILTER, filters.ZIPPED_ROM_FILTER }, function(path)
 		if path then
+			local romData, err = fileutil.readRom(path)
+			if err then return menuutil.handleError(err, "locate", "ROM") end
 			for _, system in ipairs(Project.systems) do
-				if romPath == system.desc.romPath then
-					system.desc.romPath = path
-					local romData = fs.load(path)
-					if romData then system:loadRom(romData) end
+				if system.desc.state == SystemState.RomMissing and romPath == system.desc.romPath then
+					system:installRom(romData, path, true)
 				end
 			end
 		end
@@ -201,26 +188,23 @@ end
 
 local function generateInputMenu(selected, menu, inputType)
 	local inputNames = {}
+	local maps = {}
 
 	local current = selected.inputMap[inputType].filename
 	local currentIdx = -1
 
-	for i, v in pairs(Globals.inputConfigs) do
+	for _, v in ipairs(Globals.inputConfigs) do
 		local map = v[inputType]
 		if map ~= nil then
-			if map.filename == current then
-				currentIdx = i - 1
-			end
-
-			local name = getInputConfigName(v.config)
-			table.insert(inputNames, name)
+			if map.filename == current then currentIdx = #maps end
+			table.insert(maps, map)
+			table.insert(inputNames, getInputConfigName(v.config))
 		end
 	end
 
 	menu:multiSelect(inputNames, currentIdx, function(v)
-		local map = Globals.inputConfigs[v + 1]
 		local target = selected.inputMap
-		target[inputType] = map[inputType]
+		target[inputType] = maps[v + 1]
 		selected:setInputMap(target)
 	end)
 end
@@ -243,6 +227,14 @@ local function generateMainMenu(menu)
 		generateInputMenu(selected, settingsMenu:subMenu("Keyboard"), "key")
 		generateInputMenu(selected, settingsMenu:subMenu("Pad"), "pad")
 
+		if selected.desc.romName:match("^MGB") then
+			settingsMenu:separator()
+				:select("Soften mGB note edges", sameBoySettings.softenMgbNotes, function(v)
+					sameBoySettings.softenMgbNotes = v
+					selected:updateSettings()
+				end)
+		end
+
 		settingsMenu:separator()
 			:action("Open Settings Folder...", function()
 				nativeshell.openShellFolder(nativeshell.getConfigPath())
@@ -262,8 +254,8 @@ local function generateStartMenu(menu)
 	menu:action("Load Project or ROM...", MainMenu.loadProjectOrRom())
 		:subMenu("Load ROM As...")
 			:action("AGB...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.Agb))
-			:action("CGB C...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbC))
-			:action("CGB E (default)...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbE))
+			:action("CGB C (default)...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbC))
+			:action("CGB E...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbE))
 			:action("DMG B...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.DmgB))
 end
 

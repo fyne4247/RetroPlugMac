@@ -20,8 +20,6 @@
 
 #include "generated/CompiledScripts.h"
 
-//#define DEBUG_SCRIPTS
-
 void UiLuaContext::init(AudioContextProxy* proxy, const std::string& path, const std::string& scriptPath) {
 	_configPath = path;
 	_scriptPath = scriptPath;
@@ -147,7 +145,7 @@ bool UiLuaContext::setup(bool updateProject) {
 	std::string packagePath = s["package"]["path"];
 	packagePath += ";" + _configPath + "/?.lua";
 
-#ifndef DEBUG_SCRIPTS
+#ifdef COMPILE_LUA_SCRIPTS
 	spdlog::info("Using precompiled lua scripts");
 	s.add_package_loader(CompiledScripts::common::loader);
 	s.add_package_loader(CompiledScripts::ui::loader);
@@ -184,15 +182,21 @@ bool UiLuaContext::setup(bool updateProject) {
 		"checksum", sol::readonly(&File::checksum)
 	);
 
-	// TODO: Fix naming of this
-	s.new_usertype<ViewWrapper>("ViewWrapper",
-		"requestDialog", &ViewWrapper::requestDialog,
-		"requestMenu", &ViewWrapper::requestMenu
-	);
+	// ViewWrapper is registered once, by luawrappers::registerRetroPlug() above.
+	// Registering it a second time here orphaned the first metatable; once a full
+	// GC cycle ran, sol lost the type linkage and every ViewWrapper method call
+	// failed with "received nil for 'self' argument".  That broke the right-click
+	// context menu (View.lua requestMenu) and all file dialogs (dialog.lua
+	// requestDialog) after the editor had been open long enough to collect.
 
 	// TODO: Fix naming of this too!
 	s.create_named_table("nativeutil",
-		"mergeMenu", mergeMenu
+		"mergeMenu", [](Menu* source, Menu* target) {
+			// The audio side hands over an allocated tree. mergeMenu copies
+			// each entry, so only the UI tree is needed after this call.
+			std::unique_ptr<Menu> audioMenu(source);
+			mergeMenu(audioMenu.get(), target);
+		}
 	);
 
 	s["LUA_MENU_ID_OFFSET"] = LUA_UI_MENU_ID_OFFSET;

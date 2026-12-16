@@ -6,6 +6,8 @@ local log = require("log")
 local util = require("util")
 local Timer = require("timer")
 local GameboySystem = require("System")
+local fileutil = require("util.file")
+local Error = require("Error")
 local Globals = require("Globals")
 local Serializer = require('project.serialize')
 
@@ -106,6 +108,24 @@ function Project.addSystem(systemType)
 	return system
 end
 
+-- File menu and drag-and-drop share a validation step. A failed read
+-- must not clear a project, add an empty screen or change its model.
+function Project.loadRom(path, idx, model, newProject)
+	local data, err = fileutil.readRom(path)
+	if err then return err end
+	if newProject then Project.clear() end
+	local system
+	if idx == 0 then
+		if #_data.systems >= const.MAX_SYSTEMS then return Error("All Game Boy screens are occupied") end
+		system = Project.addSystem()
+	else
+		system = _data.systems[idx]
+	end
+	if not system then return Error("Game Boy screen is missing") end
+	if model ~= nil then system.desc.sameBoySettings.model = model end
+	system:installRom(data, path)
+end
+
 function Project.setSelected(idx)
 	if idx <= const.MAX_SYSTEMS then
 		_native.selectedSystem = idx - 1
@@ -129,6 +149,7 @@ function Project.removeSystem(idx)
 	if idx ~= 0 then
 		table.remove(_data.systems, idx)
 		_ctx:removeSystem(idx - 1)
+		Project.setSelected(Project.getSelectedIndex())
 	else
 		log.error("Failed to remove system: Invalid index " .. idx)
 	end
@@ -139,9 +160,9 @@ function Project.load(data)
 	if err ~= nil then log.error(err.msg); return err end
 	Project.clear()
 
-	if projectData.path then
-		_native.path = projectData.path
-	end
+	-- A copied project belongs to the file the user opened. Host snapshots
+	-- have no implicit destination for a later manual save.
+	_native.path = type(data) == "string" and data or ""
 
 	util.copyStringFields(projectData.settings, projectutil.ProjectSettingsFields, _native.settings)
 	_ctx:updateSettings()
@@ -175,8 +196,6 @@ function Project.save(path, pretty, immediate)
 		if path == nil then
 			path = _native.path
 			assert(path ~= "")
-		elseif type(path) == "string" then
-			_native.path = path
 		end
 
 		if type(path) == "string" then
@@ -191,7 +210,12 @@ function Project.save(path, pretty, immediate)
 
 		local data = Serializer.serializeProject(_data.systems, audioSystemStates, _native, pretty)
 		local err = projectutil.saveProject(path, data, _data.systems, audioSystemStates, zipSettings, Project.settings.includeRom)
-		if err ~= nil then log.obj(err) end
+		if err ~= nil then
+			log.obj(err)
+			if type(path) == "string" then require("dialog").showError(err.msg) end
+		elseif type(path) == "string" then
+			_native.path = path
+		end
 
 		timer:log()
 	end)

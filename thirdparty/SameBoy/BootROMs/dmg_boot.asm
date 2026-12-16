@@ -71,13 +71,22 @@ Start:
     jr .tilemapLoop
 .tilemapDone
 
+IF DEF(FAST)
+    ; Preserve the final scroll and palette without the intro or its chime.
+    xor a
+    ldh [rSCY], a
+    ld a, $fc
+    ldh [rBGP], a
+ELSE
     ld a, 30
     ldh [rSCY], a
+ENDC
     
     ; Turn on LCD
     ld a, $91
     ldh [rLCDC], a
 
+IF !DEF(FAST)
     ld d, (-119) & $FF
     ld c, 15
     
@@ -115,6 +124,7 @@ Start:
 ; Wait ~1 second
     ld b, 60
     call WaitBFrames
+ENDC
     
 ; Set registers to match the original DMG boot
 IF DEF(MGB)

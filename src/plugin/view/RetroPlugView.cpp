@@ -26,7 +26,7 @@ RetroPlugView::RetroPlugView(IRECT b, UiLuaContext* lua, AudioContextProxy* prox
 		const auto& systems = _proxy->getProject()->systems;
 
 		for (const SystemDescPtr& system : systems) {
-			if (system->state == SystemState::Running) {
+			if (system->state == SystemState::Running && static_cast<size_t>(system->idx) < _views.size()) {
 				const VideoBuffer& videoBuffer = video.buffers[system->idx];
 
 				if (videoBuffer.hasData) {
@@ -42,6 +42,7 @@ RetroPlugView::RetroPlugView(IRECT b, UiLuaContext* lua, AudioContextProxy* prox
 }
 
 RetroPlugView::~RetroPlugView() {
+	_proxy->videoCallback = nullptr;
 	_proxy->setRenderingEnabled(false);
 }
 
@@ -79,18 +80,19 @@ void RetroPlugView::OnMouseDown(float x, float y, const IMouseMod& mod) {
 	if (menu) {
 		_menu.Clear();
 
-		MenuCallbackMap callbacks;
-		callbacks.reserve(1000);
-
-		_menu.SetFunction([&](IPopupMenu* menu) {
+		// Submenus inherit this callback as they are built. Keep the
+		// callbacks alive until the host has finished using the popup.
+		auto callbacks = std::make_shared<MenuCallbackMap>();
+		_menu.SetFunction([this, callbacks](IPopupMenu* menu) {
 			IPopupMenu::Item* chosen = menu->GetChosenItem();
 			if (chosen) {
 				int tag = chosen->GetTag();
-				if (tag >= 0 && tag < callbacks.size()) {
-					callbacks[tag]();
+				if (tag >= 0 && static_cast<size_t>(tag) < callbacks->size()) {
+					(*callbacks)[tag]();
+				} else if (tag >= LUA_AUDIO_MENU_ID_OFFSET) {
+					_proxy->onMenuResult(tag);
 				} else if (tag >= LUA_UI_MENU_ID_OFFSET) {
 					_lua->onMenuResult(tag);
-					_proxy->onMenuResult(tag);
 				}
 
 				ProcessDialog();
@@ -99,7 +101,7 @@ void RetroPlugView::OnMouseDown(float x, float y, const IMouseMod& mod) {
 			}
 		});
 
-		MenuTool::createMenu(&_menu, menu, callbacks);
+		MenuTool::createMenu(&_menu, menu, *callbacks);
 		delete menu;
 
 		GetUI()->CreatePopupMenu(*this, _menu, x, y);
@@ -127,7 +129,7 @@ void RetroPlugView::Draw(IGraphics& g) {
 
 	const auto& systems = _proxy->getProject()->systems;
 	for (size_t i = 0; i < systems.size(); ++i) {
-		SystemView* view = _views[i];
+		SystemView* view = _views[i].get();
 		const SystemDescPtr& system = systems[i];
 
 		if (system->state == SystemState::Running) {
@@ -153,6 +155,11 @@ void RetroPlugView::ProcessDialog() {
 	DialogRequestPtr dialog = viewWrapper->fetchDialogRequest();
 	if (dialog) {
 		switch (dialog->type) {
+		case DialogType::None:
+			return;
+		case DialogType::Error:
+			GetUI()->ShowMessageBox(dialog->message.c_str(), "RetroPlug", kMB_OK);
+			break;
 		case DialogType::Save: {
 			std::string p = ws2s(BasicFileSave(GetUI(), dialog->filters, tstr(dialog->fileName)));
 			std::vector<std::string> paths;
@@ -191,7 +198,7 @@ void RetroPlugView::ProcessDialog() {
 void RetroPlugView::UpdateLayout() {
 	if (_views.empty()) {
 		for (size_t i = 0; i < MAX_SYSTEMS; ++i) {
-			_views.push_back(new SystemView(i, GetUI()));
+			_views.push_back(std::make_unique<SystemView>(i, GetUI()));
 		}
 	}
 
@@ -289,11 +296,11 @@ void RetroPlugView::UpdateLayout() {
 void RetroPlugView::UpdateSelected() {
 	SystemIndex idx = _proxy->getProject()->selectedSystem;
 
-	for (auto view : _views) {
+	for (const auto& view : _views) {
 		view->SetAlpha(INACTIVE_ALPHA);
 	}
 
-	if (idx != NO_ACTIVE_SYSTEM) {
+	if (static_cast<size_t>(idx) < _views.size()) {
 		_views[idx]->SetAlpha(ACTIVE_ALPHA);
 	}
 

@@ -44,3 +44,6 @@ DerivedData
 # public headers from the repository.
 /LSDj/
 /mGB-master/
+
+# Local Neural Memory tool data (contains personal, non-project content)
+.neuralmemory/

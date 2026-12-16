@@ -167,6 +167,10 @@ typedef struct {
     GB_double_sample_t highpass_diff;
     
     GB_sample_callback_t sample_callback;
+    /* Optional host processing, before summing and high-pass filtering.
+       This is output state, never part of a cartridge save state. */
+    void *channel_filter_context;
+    void (*channel_filter)(GB_gameboy_t *, GB_channel_t, GB_sample_t *);
     
     double interference_volume;
     double interference_highpass;

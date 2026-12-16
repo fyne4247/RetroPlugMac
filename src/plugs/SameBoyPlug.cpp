@@ -1,14 +1,17 @@
 #include "SameBoyPlug.h"
 
+#include <algorithm>
 #include <fstream>
 #include <xxhash.h>
 
 #include "retroplug/Constants.h"
 #include "retroplug/util/SampleConverter.h"
 #include "generated/bootroms/agb_boot.h"
+#include "generated/bootroms/agb_boot_fast.h"
 #include "generated/bootroms/cgb_boot.h"
 #include "generated/bootroms/cgb_boot_fast.h"
 #include "generated/bootroms/dmg_boot.h"
+#include "generated/bootroms/dmg_boot_fast.h"
 #include "generated/bootroms/sgb_boot.h"
 #include "generated/bootroms/sgb2_boot.h"
 
@@ -16,7 +19,7 @@ extern "C" {
 #include <gb.h>
 }
 
-const size_t LINK_TICKS_MAX = 3907;
+const int LINK_TICKS_MAX = 3907;
 
 const GB_model_t DEFAULT_GAMEBOY_MODEL = GB_model_t::GB_MODEL_CGB_C;
 
@@ -33,8 +36,12 @@ GB_model_t getGameboyModelId(GameboyModel model) {
 
 std::string_view findBootRom(GameboyModel model, bool fastBoot) {
 	switch (model) {
-		case GameboyModel::DmgB: return std::string_view((const char*)dmg_boot, dmg_boot_len);
-		case GameboyModel::Agb: return std::string_view((const char*)agb_boot, agb_boot_len);
+		case GameboyModel::DmgB:
+			if (fastBoot) return std::string_view((const char*)dmg_boot_fast, dmg_boot_fast_len);
+			return std::string_view((const char*)dmg_boot, dmg_boot_len);
+		case GameboyModel::Agb:
+			if (fastBoot) return std::string_view((const char*)agb_boot_fast, agb_boot_fast_len);
+			return std::string_view((const char*)agb_boot, agb_boot_len);
 		//case GameboyModel::SgbNtsc: return std::string_view((const char*)sgb_boot, sgb_boot_len);
 		//case GameboyModel::SgbPal: return std::string_view((const char*)sgb_boot, sgb_boot_len);
 		//case GameboyModel::Sgb2: return std::string_view((const char*)sgb2_boot, sgb2_boot_len);
@@ -121,9 +128,12 @@ static void loadBootRomHandler(GB_gameboy_t* gb, GB_boot_rom_t type) {
 void SameBoyPlug::init(GameboyModel model) {
 	assert(_state.gb == nullptr);
 
-	_state.gb = new GB_gameboy_t();
+	_state.gb = GB_alloc();
+	if (!_state.gb) throw std::bad_alloc();
 
 	GB_init(_state.gb, getGameboyModelId(model));
+	// An embedded synth must never poll the host process for debugger input.
+	GB_set_async_input_callback(_state.gb, nullptr);
 
 	GB_set_pixels_output(_state.gb, (uint32_t*)_state.frameBuffer);
 	GB_set_sample_rate(_state.gb, 44100);
@@ -142,6 +152,21 @@ void SameBoyPlug::init(GameboyModel model) {
 	GB_set_rendering_disabled(_state.gb, true);
 }
 
+static void clearSerial(SameBoyPlugState& state) {
+	state.serialQueue.clear();
+	state.linkTicksRemain = 0;
+	state.serialFrame = 0;
+	state.bitToSend = true;
+}
+
+void SameBoyPlug::setSettings(const SameBoySettings& settings) {
+	if (_settings.gameLink != settings.gameLink) clearSerial(_state);
+	_settings = settings;
+	if (_state.gb) {
+		mgb_set_note_edges(_state.gb, _state.isMgb && settings.softenMgbNotes ? &_state.noteEdges : nullptr);
+	}
+}
+
 void SameBoyPlug::loadRom(const char* data, size_t size, const SameBoySettings& settings, bool fastBoot) {
 	_settings = settings;
 
@@ -151,9 +176,43 @@ void SameBoyPlug::loadRom(const char* data, size_t size, const SameBoySettings& 
 	init(settings.model);
 
 	GB_load_rom_from_buffer(_state.gb, (const uint8_t*)data, size);
+	_state.isMgb = size >= 0x137 && memcmp(data + 0x134, "MGB", 3) == 0;
+	setSettings(settings);
 	GB_set_rendering_disabled(_state.gb, false);
 
 	_resetSamples = (size_t)(_sampleRate / 2);
+}
+
+void SameBoyPlug::finishMgbBoot() {
+	if (!_state.isMgb || !_state.fastBoot) return;
+
+	// mGB enables serial during its splash screen, well before the main
+	// loop can process notes. Both stock and Wave64 start polling the pad
+	// continuously in that loop. Ignore isolated writes by the boot ROM.
+	auto* gb = _state.gb;
+	GB_set_joyp_write_callback(gb, [](GB_gameboy_t* machine, uint8_t) {
+		++static_cast<SameBoyPlugState*>(GB_get_user_data(machine))->bootPadWrites;
+	});
+	GB_set_rendering_disabled(gb, true);
+	unsigned readyFrames = 0;
+	// Allow six emulated seconds for a cold DMG. Never run this loop from
+	// the audio callback or when resuming a saved machine.
+	for (unsigned frame = 0; frame < 360; ++frame) {
+		_state.bootPadWrites = 0;
+		GB_run_frame(gb);
+		const bool serialReady = (GB_safe_read_memory(gb, 0xff02) & 0x81) == 0x80
+			&& (GB_safe_read_memory(gb, 0xffff) & 8);
+		if (serialReady && _state.bootPadWrites >= 2) {
+			if (++readyFrames == 2) break;
+		} else {
+			readyFrames = 0;
+		}
+	}
+	GB_set_joyp_write_callback(gb, nullptr);
+	GB_set_rendering_disabled(gb, false);
+	_state.currentAudioFrames = 0;
+	_state.vblankOccurred = false;
+	_resetSamples = 0;
 }
 
 void SameBoyPlug::reset(GameboyModel model, bool fastBoot) {
@@ -163,6 +222,9 @@ void SameBoyPlug::reset(GameboyModel model, bool fastBoot) {
 	_state.fastBoot = fastBoot;
 
 	GB_switch_model_and_reset(_state.gb, getGameboyModelId(model));
+	clearSerial(_state);
+	_state.noteEdges = {};
+	setSettings(_settings);
 
 	_resetSamples = (size_t)(_sampleRate / 2);
 }
@@ -177,11 +239,21 @@ size_t SameBoyPlug::saveStateSize() {
 }
 
 size_t SameBoyPlug::sramSize() {
-	return (size_t)GB_save_battery_size(_state.gb);
+	// Stock mGB declares MBC1+RAM (0x02). Its 32 KiB of preset RAM is
+	// accessible even though SameBoy reports no battery-backed data.
+	const auto size = GB_save_battery_size(_state.gb);
+	return _state.isMgb && size == 0 ? getSramData().size() : static_cast<size_t>(size);
 }
 
-size_t SameBoyPlug::saveSram(char* data, size_t size) {
-	return (size_t)GB_save_battery_to_buffer(_state.gb, (uint8_t*)data, size);
+bool SameBoyPlug::saveSram(char* data, size_t size) {
+	if (!data || !size) return false;
+	if (_state.isMgb && GB_save_battery_size(_state.gb) == 0) {
+		auto ram = getSramData();
+		if (!ram.data() || !ram.size() || size < ram.size()) return false;
+		memcpy(data, ram.data(), ram.size());
+		return true;
+	}
+	return GB_save_battery_to_buffer(_state.gb, (uint8_t*)data, size) == 0;
 }
 
 DataBuffer<char> SameBoyPlug::getSramData() {
@@ -200,7 +272,7 @@ uint64_t SameBoyPlug::hashSram(size_t start, size_t size) {
 		return 0;
 	}
 	
-	if (size == 0) {
+	if (size == 0 || size > dataSize - start) {
 		size = dataSize - start;
 	}
 
@@ -208,11 +280,18 @@ uint64_t SameBoyPlug::hashSram(size_t start, size_t size) {
 }
 
 bool SameBoyPlug::loadSram(const char* data, size_t size, bool reset) {
-	GB_load_battery_from_buffer(_state.gb, (const uint8_t*)data, size);
-
-	if (reset) {
-		this->reset(_settings.model, true);
+	if (!data || !size) return false;
+	// Reset erases battery-free RAM. Copy mGB presets only after that
+	// reset and ignore padding left by old oversized .sav exports.
+	if (_state.isMgb && GB_save_battery_size(_state.gb) == 0) {
+		if (reset) this->reset(_settings.model, true);
+		auto ram = getSramData();
+		if (!ram.data() || !ram.size()) return false;
+		memcpy(ram.data(), data, std::min(size, ram.size()));
+		return true;
 	}
+	GB_load_battery_from_buffer(_state.gb, (const uint8_t*)data, size);
+	if (reset) this->reset(_settings.model, true);
 
 	return true;
 }
@@ -242,7 +321,17 @@ bool SameBoyPlug::loadState(const char* source, size_t size) {
 		return false;
 	}
 
-	return GB_load_state_from_buffer(_state.gb, (const uint8_t*)source, size) == 0;
+	if (GB_load_state_from_buffer(_state.gb, (const uint8_t*)source, size) != 0) {
+		return false;
+	}
+
+	// A restored system is already running. The cold-boot mute would otherwise
+	// swallow the first half second of a song when Logic reopens its AU.
+	_resetSamples = 0;
+	clearSerial(_state);
+	_state.noteEdges = {};
+	setSettings(_settings);
+	return true;
 }
 
 void SameBoyPlug::setSetting(const std::string& name, int value) {
@@ -262,11 +351,23 @@ void SameBoyPlug::setLinkTargets(std::vector<SameBoyPlugPtr> linkTargets) {
 }
 
 void SameBoyPlug::sendSerialByte(int offset, int byte) {
-	_state.serialQueue.push(OffsetByte {
-		.offset = offset,
-		.byte = (char)byte,
-		.bitCount = 8
-	});
+	// Linked Game Boys use the port themselves. Never accumulate a backlog
+	// of external messages to play when the link is disconnected.
+	if (_settings.gameLink) return;
+	OffsetByte event{
+		_state.serialFrame + static_cast<uint64_t>(offset > 0 ? offset : 0),
+		static_cast<uint8_t>(byte)
+	};
+	auto& bytes = _state.serialQueue;
+	if (bytes.empty() || bytes.back().frame <= event.frame) {
+		bytes.push_back(event);
+	} else {
+		// The host's clock ticks are generated after incoming MIDI for the
+		// block. Insert earlier ticks without splitting same-time messages.
+		auto it = std::upper_bound(bytes.begin(), bytes.end(), event.frame,
+			[](uint64_t frame, const OffsetByte& queued) { return frame < queued.frame; });
+		bytes.insert(it, event);
+	}
 }
 
 // This is called from the audio thread
@@ -274,21 +375,17 @@ void SameBoyPlug::update(size_t audioFrames) {
 	_state.vblankOccurred = false;
 	_state.audioBuffer.resize(audioFrames + AUDIO_CALLBACK_HEADROOM);
 
-	int delta = 0;
 	while (_state.currentAudioFrames < audioFrames) {
-		// Send bytes to the link port if required
-		if (_state.linkTicksRemain <= 0) {
-			if (!_state.serialQueue.empty()) {
-				OffsetByte b = _state.serialQueue.front();
-				_state.serialQueue.pop();
-
-				for (int i = b.bitCount - 1; i >= 0; i--) {
-					bool bit = (bool)((b.byte & (1 << i)) >> i);
-					GB_serial_set_data_bit(_state.gb, bit);
-				}
+		// MIDI offsets are relative to the beginning of the host block. A byte
+		// can spill into the next block, but must never be sent early.
+		if (_state.linkTicksRemain <= 0 && !_state.serialQueue.empty() &&
+			_state.serialQueue.front().frame <= _state.serialFrame + _state.currentAudioFrames) {
+			const auto byte = _state.serialQueue.front().byte;
+			_state.serialQueue.pop_front();
+			for (int i = 7; i >= 0; --i) {
+				GB_serial_set_data_bit(_state.gb, (byte & (1 << i)) != 0);
 			}
-
-			_state.linkTicksRemain += LINK_TICKS_MAX;
+			_state.linkTicksRemain = LINK_TICKS_MAX;
 		}
 
 		// Send button presses if required
@@ -299,9 +396,8 @@ void SameBoyPlug::update(size_t audioFrames) {
 			GB_set_key_state(_state.gb, (GB_key_t)b.button, b.down);
 		}
 
-		int ticks = GB_run(_state.gb);
-		delta += ticks;
-		_state.linkTicksRemain -= ticks;
+		const int ticks = GB_run(_state.gb);
+		if (_state.linkTicksRemain > 0) _state.linkTicksRemain -= ticks;
 	}
 
 	size_t buttonRemain = _state.buttonQueue.size();
@@ -312,16 +408,7 @@ void SameBoyPlug::update(size_t audioFrames) {
 		_state.buttonQueue.pop();
 	}
 
-	// If there are any serial/midi events that still haven't been processed, set their
-	// offsets to 0 so they get processed immediately at the start of the next frame.
-	size_t serialRemain = _state.serialQueue.size();
-	for (size_t i = 0; i < serialRemain; i++) {
-		OffsetByte b = _state.serialQueue.front();
-		b.offset = 0;
-		_state.serialQueue.push(b);
-		_state.serialQueue.pop();
-	}
-	
+	_state.serialFrame += audioFrames;
 	updateAV(audioFrames);
 }
 
@@ -383,6 +470,8 @@ void SameBoyPlug::setRomData(DataBuffer<char>* data) {
 
 	if (data && data->size() <= size) {
 		memcpy(rom, data->data(), data->size());
+		_state.isMgb = data->size() >= 0x137 && memcmp(data->data() + 0x134, "MGB", 3) == 0;
+		setSettings(_settings);
 	}
 }
 
@@ -434,8 +523,7 @@ void SameBoyPlug::updateAV(size_t audioFrames) {
 
 void SameBoyPlug::shutdown() {
 	if (_state.gb) {
-		GB_free(_state.gb);
-		delete _state.gb;
+		GB_dealloc(_state.gb);
 		_state.gb = nullptr;
 	}
 

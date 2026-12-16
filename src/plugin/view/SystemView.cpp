@@ -18,8 +18,9 @@ SystemView::SystemView(SystemIndex idx, IGraphics* graphics)
 }
 
 SystemView::~SystemView() {
-	HideText();
-	DeleteFrame();
+	// The editor owns the text controls and NanoVG context. Neither is
+	// safe to draw into while the editor is removing its controls.
+	delete[] _frameBuffer;
 }
 
 void SystemView::DeleteFrame() {
@@ -84,7 +85,7 @@ void SystemView::HideText() {
 
 void SystemView::UpdateTextPosition() {
 	if (_showText) {
-		float mid = _area.H() / 2;
+		float mid = _area.T + _area.H() / 2;
 		IRECT topRow(_area.L, mid - 25, _area.R, mid);
 		IRECT bottomRow(_area.L, mid, _area.R, mid + 25);
 		_textIds[0]->SetTargetAndDrawRECTs(topRow);
