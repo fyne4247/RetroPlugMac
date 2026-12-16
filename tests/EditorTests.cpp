@@ -26,6 +26,18 @@ static int findId(Menu& menu, const std::string& name) {
 int main(int argc, char** argv) {
     try {
         if (argc != 5) throw std::runtime_error("usage: EditorTests configDir copied.gb replacement.gb test.sav");
+        {
+            SameBoyPlug cart;
+            cart.sendSerialByte(451, 0x92);
+            cart.sendSerialByte(451, 65);
+            cart.sendSerialByte(451, 80);
+            cart.sendSerialByte(300, 0xf8);
+            cart.sendSerialByte(451, 0xf8);
+            const auto& serial = cart.getState()->serialQueue;
+            checkEditor(serial.size() == 5 && serial[0].frame == 300 && serial[0].byte == 0xf8 &&
+                        serial[1].byte == 0x92 && serial[2].byte == 65 && serial[3].byte == 80 &&
+                        serial[4].byte == 0xf8, "out-of-order clock split a MIDI message");
+        }
         micromsg::NodeManager<NodeTypes> bus;
         TimeInfo time;
         AudioController audio(&time, 44100);

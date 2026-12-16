@@ -14,3 +14,4 @@ build/EditorTests "$root/src/config/0.3" "$work/first.gb" "$work/other.gb" "$wor
 test "$(stat -f %z "$work/test.sav")" = 32768
 lua tests/CartridgeTests.lua
 lua tests/MidiRoutingTests.lua
+lua tests/ClockTests.lua

@@ -1,5 +1,6 @@
 #include "SameBoyPlug.h"
 
+#include <algorithm>
 #include <fstream>
 #include <xxhash.h>
 
@@ -150,7 +151,7 @@ void SameBoyPlug::init(GameboyModel model) {
 }
 
 static void clearSerial(SameBoyPlugState& state) {
-	while (!state.serialQueue.empty()) state.serialQueue.pop();
+	state.serialQueue.clear();
 	state.linkTicksRemain = 0;
 	state.serialFrame = 0;
 	state.bitToSend = true;
@@ -319,10 +320,20 @@ void SameBoyPlug::sendSerialByte(int offset, int byte) {
 	// Linked Game Boys use the port themselves. Never accumulate a backlog
 	// of external messages to play when the link is disconnected.
 	if (_settings.gameLink) return;
-	_state.serialQueue.push({
+	OffsetByte event{
 		_state.serialFrame + static_cast<uint64_t>(offset > 0 ? offset : 0),
 		static_cast<uint8_t>(byte)
-	});
+	};
+	auto& bytes = _state.serialQueue;
+	if (bytes.empty() || bytes.back().frame <= event.frame) {
+		bytes.push_back(event);
+	} else {
+		// The host's clock ticks are generated after incoming MIDI for the
+		// block. Insert earlier ticks without splitting same-time messages.
+		auto it = std::upper_bound(bytes.begin(), bytes.end(), event.frame,
+			[](uint64_t frame, const OffsetByte& queued) { return frame < queued.frame; });
+		bytes.insert(it, event);
+	}
 }
 
 // This is called from the audio thread
@@ -336,7 +347,7 @@ void SameBoyPlug::update(size_t audioFrames) {
 		if (_state.linkTicksRemain <= 0 && !_state.serialQueue.empty() &&
 			_state.serialQueue.front().frame <= _state.serialFrame + _state.currentAudioFrames) {
 			const auto byte = _state.serialQueue.front().byte;
-			_state.serialQueue.pop();
+			_state.serialQueue.pop_front();
 			for (int i = 7; i >= 0; --i) {
 				GB_serial_set_data_bit(_state.gb, (byte & (1 << i)) != 0);
 			}

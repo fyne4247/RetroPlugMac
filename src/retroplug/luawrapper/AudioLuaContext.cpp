@@ -77,7 +77,6 @@ bool AudioLuaContext::setup() {
 		"ppqPos", &TimeInfo::mPPQPos,
 		"tempo", &TimeInfo::mTempo,
 		"samplePos", &TimeInfo::mSamplePos,
-		"ppqPos", &TimeInfo::mPPQPos,
 		"lastBar", &TimeInfo::mLastBar,
 		"cycleStart", &TimeInfo::mCycleStart,
 		"cycleEnd", &TimeInfo::mCycleEnd,

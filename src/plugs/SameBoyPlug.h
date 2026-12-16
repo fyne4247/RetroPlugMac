@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <vector>
 #include <queue>
+#include <deque>
 
 #include "retroplug/Messages.h"
 
@@ -62,7 +63,7 @@ struct SameBoyPlugState {
 	std::vector<GameboySample> audioBuffer;
 	size_t currentAudioFrames = 0;
 	std::queue<OffsetButton> buttonQueue;
-	std::queue<OffsetByte> serialQueue;
+	std::deque<OffsetByte> serialQueue;
 	uint64_t serialFrame = 0;
 	bool vblankOccurred = false;
 	int linkTicksRemain = 0;
