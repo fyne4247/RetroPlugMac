@@ -243,6 +243,14 @@ local function generateMainMenu(menu)
 		generateInputMenu(selected, settingsMenu:subMenu("Keyboard"), "key")
 		generateInputMenu(selected, settingsMenu:subMenu("Pad"), "pad")
 
+		if selected.desc.romName:match("^MGB") then
+			settingsMenu:separator()
+				:select("Soften mGB note edges", sameBoySettings.softenMgbNotes, function(v)
+					sameBoySettings.softenMgbNotes = v
+					selected:updateSettings()
+				end)
+		end
+
 		settingsMenu:separator()
 			:action("Open Settings Folder...", function()
 				nativeshell.openShellFolder(nativeshell.getConfigPath())

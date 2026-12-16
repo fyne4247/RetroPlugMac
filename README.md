@@ -210,6 +210,15 @@ Prerequisites
 
 All other dependencies are included in the repository.  Run `configure.bat`, this will write a project to `build/vs2019/RetroPlug.sln`.  Open and build.
 
+### Softer mGB notes
+
+Right-click the mGB screen and choose **Settings → Soften mGB note edges**.
+Use this when a quiet note starts or ends with a loud tick. The option removes
+the level jump from the simulated sound circuit, then fades in each voice over
+4 milliseconds and fades it out over 1 millisecond. Held voices keep playing.
+It defaults to off, applies only to the selected mGB system, and saves with the
+project. If you use two systems, set it separately on each.
+
 ### Mac
 Builds an arm64 (Apple Silicon) Audio Unit. Full Xcode is **not** required — the
 Command Line Tools are enough.
@@ -226,6 +235,14 @@ bash scripts/build_au_clt.sh
 This generates the Makefiles with `./premake5-mac gmake2`, builds the core and
 its dependencies with the Command Line Tools, packages the AUv2 bundle, and
 stages it under `build/au-clt/RetroPlugMac.component`.
+
+To test this local build before installation, pass a local mGB ROM. The tests
+run in a separate process, check sound on all four MIDI channels, and restore
+a saved project into a new instance.
+
+```sh
+python3 tests/run_mgb_tests.py /path/to/mGB.gb
+```
 
 To install into your user plug-ins folder and validate:
 ```sh

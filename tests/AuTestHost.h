@@ -23,10 +23,10 @@ static void check(OSStatus status, const char* operation) {
 struct Unit {
     AudioUnit unit = nullptr;
     double sampleTime = 0;
-    explicit Unit(AudioComponent component) {
+    explicit Unit(AudioComponent component, double rate = 44100) {
         check(AudioComponentInstanceNew(component, &unit), "open AU");
         AudioStreamBasicDescription format{};
-        format.mSampleRate = 44100;
+        format.mSampleRate = rate;
         format.mFormatID = kAudioFormatLinearPCM;
         format.mFormatFlags = kAudioFormatFlagsNativeFloatPacked | kAudioFormatFlagIsNonInterleaved;
         format.mBytesPerPacket = format.mBytesPerFrame = sizeof(float);
@@ -53,20 +53,23 @@ struct Unit {
         check(AudioUnitSetProperty(unit, kAudioUnitProperty_ClassInfo,
             kAudioUnitScope_Global, 0, &state, sizeof(state)), "restore AU state");
     }
-    double render(unsigned blocks) {
+    double render(unsigned blocks, std::vector<float>* capture = nullptr, unsigned frames = 512) {
+        if (!frames || frames > 512) throw std::runtime_error("invalid render size");
         double peak = 0;
         for (unsigned block = 0; block < blocks; ++block) {
             float left[512]{}, right[512]{};
+            UInt32 size = frames * sizeof(float);
             struct { UInt32 count; AudioBuffer buffers[2]; } buffers{2,
-                {{1, sizeof(left), left}, {1, sizeof(right), right}}};
+                {{1, size, left}, {1, size, right}}};
             AudioTimeStamp time{};
             time.mSampleTime = sampleTime;
             time.mFlags = kAudioTimeStampSampleTimeValid;
             AudioUnitRenderActionFlags flags = 0;
-            check(AudioUnitRender(unit, &flags, &time, 0, 512,
+            check(AudioUnitRender(unit, &flags, &time, 0, frames,
                 reinterpret_cast<AudioBufferList*>(&buffers)), "render");
-            sampleTime += 512;
-            for (unsigned i = 0; i < 512; ++i) {
+            sampleTime += frames;
+            for (unsigned i = 0; i < frames; ++i) {
+                if (capture) capture->push_back(left[i]);
                 if (!std::isfinite(left[i]) || !std::isfinite(right[i]))
                     throw std::runtime_error("non-finite audio");
                 peak = std::max(peak, std::max(std::abs(double(left[i])), std::abs(double(right[i]))));

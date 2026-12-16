@@ -25,6 +25,7 @@ struct SameBoySettings {
 	GameboyModel model = GameboyModel::Auto;
 	bool gameLink = false;
 	bool skipBootRom = false;
+	bool softenMgbNotes = false;
 };
 
 namespace math {

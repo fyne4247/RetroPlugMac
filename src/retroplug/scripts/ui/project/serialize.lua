@@ -18,7 +18,8 @@ function Serializer.serializeProject(systems, audioSystemStates, projectSettings
 		if desc.state ~= SystemState.Uninitialized then
 			local inst = util.cloneEnumFields(desc, projectutil.SystemSettingsFields)
 			inst.sameBoy = util.cloneEnumFields(desc.sameBoySettings, projectutil.SameBoySettingsFields)
-			inst.uiComponents = system.state
+			inst.uiComponents = util.deepcopy(system.state)
+			inst.uiComponents.softenMgbNotes = desc.sameBoySettings.softenMgbNotes or nil
 			inst.audioComponents = {}
 
 			inst.input = {

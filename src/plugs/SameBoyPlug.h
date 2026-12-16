@@ -1,5 +1,6 @@
 #pragma once
 
+#include "MgbNoteEdges.h"
 #include <vector>
 #include <queue>
 
@@ -73,6 +74,8 @@ struct SameBoyPlugState {
 	std::vector<SameBoyPlugState*> linkTargets;
 
 	bool bitToSend;
+	MgbNoteEdges noteEdges{};
+	bool isMgb = false;
 };
 
 class SameBoyPlug {
@@ -130,7 +133,7 @@ public:
 
 	const SameBoySettings& getSettings() const { return _settings; }
 
-	void setSettings(const SameBoySettings& settings) { _settings = settings; }
+	void setSettings(const SameBoySettings& settings);
 
 	void reset(GameboyModel model, bool fast);
 

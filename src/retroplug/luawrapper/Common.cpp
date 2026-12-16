@@ -154,7 +154,8 @@ void luawrappers::registerCommon(sol::state& s) {
 	s.new_usertype<SameBoySettings>("SameBoySettings",
 		"model", &SameBoySettings::model,
 		"gameLink", &SameBoySettings::gameLink,
-		"skipBootRom", &SameBoySettings::skipBootRom
+		"skipBootRom", &SameBoySettings::skipBootRom,
+		"softenMgbNotes", &SameBoySettings::softenMgbNotes
 	);
 
 	s.new_usertype<Project>("NativeProject",

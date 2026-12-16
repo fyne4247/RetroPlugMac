@@ -121,7 +121,8 @@ static void loadBootRomHandler(GB_gameboy_t* gb, GB_boot_rom_t type) {
 void SameBoyPlug::init(GameboyModel model) {
 	assert(_state.gb == nullptr);
 
-	_state.gb = new GB_gameboy_t();
+	_state.gb = GB_alloc();
+	if (!_state.gb) throw std::bad_alloc();
 
 	GB_init(_state.gb, getGameboyModelId(model));
 
@@ -142,6 +143,13 @@ void SameBoyPlug::init(GameboyModel model) {
 	GB_set_rendering_disabled(_state.gb, true);
 }
 
+void SameBoyPlug::setSettings(const SameBoySettings& settings) {
+	_settings = settings;
+	if (_state.gb) {
+		mgb_set_note_edges(_state.gb, _state.isMgb && settings.softenMgbNotes ? &_state.noteEdges : nullptr);
+	}
+}
+
 void SameBoyPlug::loadRom(const char* data, size_t size, const SameBoySettings& settings, bool fastBoot) {
 	_settings = settings;
 
@@ -151,6 +159,8 @@ void SameBoyPlug::loadRom(const char* data, size_t size, const SameBoySettings& 
 	init(settings.model);
 
 	GB_load_rom_from_buffer(_state.gb, (const uint8_t*)data, size);
+	_state.isMgb = size >= 0x137 && memcmp(data + 0x134, "MGB", 3) == 0;
+	setSettings(settings);
 	GB_set_rendering_disabled(_state.gb, false);
 
 	_resetSamples = (size_t)(_sampleRate / 2);
@@ -163,6 +173,8 @@ void SameBoyPlug::reset(GameboyModel model, bool fastBoot) {
 	_state.fastBoot = fastBoot;
 
 	GB_switch_model_and_reset(_state.gb, getGameboyModelId(model));
+	_state.noteEdges = {};
+	setSettings(_settings);
 
 	_resetSamples = (size_t)(_sampleRate / 2);
 }
@@ -249,6 +261,8 @@ bool SameBoyPlug::loadState(const char* source, size_t size) {
 	// A restored system is already running. The cold-boot mute would otherwise
 	// swallow the first half second of a song when Logic reopens its AU.
 	_resetSamples = 0;
+	_state.noteEdges = {};
+	setSettings(_settings);
 	return true;
 }
 
@@ -390,6 +404,8 @@ void SameBoyPlug::setRomData(DataBuffer<char>* data) {
 
 	if (data && data->size() <= size) {
 		memcpy(rom, data->data(), data->size());
+		_state.isMgb = data->size() >= 0x137 && memcmp(data->data() + 0x134, "MGB", 3) == 0;
+		setSettings(_settings);
 	}
 }
 
@@ -441,8 +457,7 @@ void SameBoyPlug::updateAV(size_t audioFrames) {
 
 void SameBoyPlug::shutdown() {
 	if (_state.gb) {
-		GB_free(_state.gb);
-		delete _state.gb;
+		GB_dealloc(_state.gb);
 		_state.gb = nullptr;
 	}
 

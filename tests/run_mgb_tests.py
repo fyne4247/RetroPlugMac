@@ -1,0 +1,70 @@
+"""Offline regression checks for RetroPlugMac. Requires a local mGB ROM."""
+
+import argparse
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import zipfile
+
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def project(rom, soften):
+    return {
+        "projectVersion": "1.0.0",
+        "retroPlugVersion": "0.3.4",
+        "settings": {"saveType": "state", "audioRouting": "stereoMixDown", "zoom": 2,
+                     "midiRouting": "sendToAll", "layout": "auto", "includeRom": True},
+        "systems": [{
+            "systemType": "sameBoy", "romPath": str(rom), "sramPath": "",
+            "sameBoy": {"model": "auto", "gameLink": False, "skipBootRom": True},
+            "input": {"key": "default.lua", "pad": "default.lua"},
+            "uiComponents": {"softenMgbNotes": True} if soften else {},
+            "audioComponents": {},
+        }],
+    }
+
+
+def run(*args):
+    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    if result.returncode:
+        raise SystemExit(result.stdout[-3000:] or f"{args[0]} exited {result.returncode}")
+    for line in result.stdout.splitlines():
+        if line.startswith(("channel=", "restored attack=", "PASS:", "original_peak=")):
+            print(line, flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("rom", type=Path)
+    parser.add_argument("--bundle", type=Path, default=ROOT / "build/au-clt/RetroPlugMac.component")
+    args = parser.parse_args()
+    rom, bundle = args.rom.resolve(), args.bundle.resolve()
+    if not rom.is_file() or rom.read_bytes()[0x134:0x137] != b"MGB":
+        parser.error("supply a local mGB cartridge with an MGB title")
+    if not (bundle / "Contents/MacOS/RetroPlugMac").is_file():
+        parser.error("build the local AU first, or pass --bundle")
+    with tempfile.TemporaryDirectory() as directory:
+        work = Path(directory)
+        for name in ("AuMgbTest", "AuStateSmokeTest"):
+            run("clang++", "-std=c++17", "-O2", ROOT / "tests" / (name + ".cpp"),
+                "-framework", "AudioToolbox", "-framework", "CoreFoundation", "-o", work / name)
+        normal, soft = work / "legacy.json", work / "soft.json"
+        for path in (normal, soft):
+            path.write_text(json.dumps(project(rom, path == soft)))
+            saved = path.with_suffix(".zip")
+            run(work / "AuStateSmokeTest", path, saved, bundle)
+            with zipfile.ZipFile(saved) as archive:
+                data = archive.read("project.lua")
+                if (b"softenMgbNotes = true" in data) != (path == soft):
+                    raise SystemExit("wrong soft note setting in saved state")
+                if archive.read("1.gb") != rom.read_bytes():
+                    raise SystemExit("saved project cartridge differs")
+        for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
+            run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block))
+
+
+if __name__ == "__main__":
+    main()
