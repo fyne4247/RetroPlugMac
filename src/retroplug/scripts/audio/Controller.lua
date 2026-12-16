@@ -220,9 +220,10 @@ end
 function Controller:removeSystem(idx)
 	table.remove(Project.systems, idx + 1)
 
-	if self._selectedIdx >= #Project.systems then
-		self._selectedIdx = #Project.systems
+	if self._selectedIdx > idx + 1 then
+		self._selectedIdx = self._selectedIdx - 1
 	end
+	self:setActive(math.min(self._selectedIdx, #Project.systems) - 1)
 end
 
 function Controller:serializeSystem(idx, pretty)

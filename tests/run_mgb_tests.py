@@ -27,6 +27,23 @@ def project(rom, soften):
     }
 
 
+def mixed_project(work, rom):
+    # Same playable bytes, different title. Misrouting a note to the first
+    # (non-mGB) system will produce sound and fail the test.
+    data = bytearray(rom.read_bytes())
+    data[0x134:0x137] = b"TST"
+    data[0x14D] = -sum(b + 1 for b in data[0x134:0x14D]) & 255
+    data[0x14E:0x150] = ((sum(data[:0x14E]) + sum(data[0x150:])) & 65535).to_bytes(2, "big")
+    other = work / "other.gb"
+    other.write_bytes(data)
+    mixed = project(other, False)
+    mixed["systems"].extend(project(rom, False)["systems"])
+    mixed["settings"]["midiRouting"] = "fourChannelsPerInstance"
+    path = work / "mixed.json"
+    path.write_text(json.dumps(mixed))
+    return path
+
+
 def run(*args):
     result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
     if result.returncode:
@@ -62,8 +79,9 @@ def main():
                     raise SystemExit("wrong soft note setting in saved state")
                 if archive.read("1.gb") != rom.read_bytes():
                     raise SystemExit("saved project cartridge differs")
+        mixed = mixed_project(work, rom)
         for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
-            run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block))
+            run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block), mixed)
 
 
 if __name__ == "__main__":

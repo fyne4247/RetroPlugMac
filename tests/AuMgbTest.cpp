@@ -68,7 +68,7 @@ static void checkOffset(Unit& au, unsigned rate) {
 
 int main(int argc, char** argv) {
     try {
-        if (argc != 6) throw std::runtime_error("usage: AuMgbTest bundle stock.json soft.json rate frames");
+        if (argc != 7) throw std::runtime_error("usage: AuMgbTest bundle stock.json soft.json rate frames mixed.json");
         const unsigned rate = std::stoul(argv[4]);
         const unsigned frames = std::stoul(argv[5]);
         require(rate >= 22050 && rate <= 192000 && frames > 0 && frames <= 512, "invalid test format");
@@ -90,6 +90,18 @@ int main(int argc, char** argv) {
         auto level = restored.render(4);
         std::cout << "restored attack=" << level << " body=" << restored.render(4) << '\n';
         require(level > 0.001 && level < 0.04, "soft note setting not restored");
+        if (rate == 44100) {
+            Unit mixed(component, rate);
+            boot(mixed, argv[6], rate);
+            note(mixed, 2, true, 96);
+            require(mixed.render(10) < 0.001, "MIDI sent to a non-mGB cartridge");
+            note(mixed, 6, true, 96);
+            require(mixed.render(10) > 0.02, "unselected mGB did not receive its channels");
+            note(mixed, 6, false, 0);
+            mixed.render(12);
+            require(mixed.render(2) < 0.001, "unselected mGB note stuck");
+            std::cout << "PASS: mixed project routes only to the correct cartridge\n";
+        }
         std::cout << "PASS: quiet mGB notes and saved setting at " << rate << " Hz, " << frames << " frames\n";
         return 0;
     } catch (const std::exception& e) {

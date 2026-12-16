@@ -1,19 +1,16 @@
 local MidiPassthrough = component({ name = "MIDI Passthrough", romName = "MGB" })
-function MidiPassthrough.init()
-
-end
-
-function MidiPassthrough.onTransportChanged()
-end
-
-function MidiPassthrough.requires()
-	return System ~= nil and System.desc.romName:match("MGB") ~= nil
-end
 
 function MidiPassthrough.onMidi(system, message)
-	system:sendSerialByte(message.offset, message.statusByte, 8)
-	system:sendSerialByte(message.offset, message.data1, 8)
-	system:sendSerialByte(message.offset, message.data2, 8)
+	-- The selected screen can be a different cartridge than the MIDI target.
+	if not system.desc.romName:match("^MGB") then return end
+
+	-- mGB ignores system status, but would treat its zero padding as new
+	-- data for the previous note or CC. It expects two data bytes for
+	-- channel messages, even program changes.
+	if message.statusByte >= 0xF0 then return end
+	system:sendSerialByte(message.offset, message.statusByte)
+	system:sendSerialByte(message.offset, message.data1)
+	system:sendSerialByte(message.offset, message.data2)
 end
 
 return MidiPassthrough
