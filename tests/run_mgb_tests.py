@@ -149,6 +149,13 @@ def main():
         mixed = mixed_project(work, rom)
         for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
             run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block), mixed)
+        fast = work / "fast.json"
+        for model in ("dmgB", "cgbC", "cgbE", "agb"):
+            quick = project(rom, True)
+            quick["systems"][0]["sameBoy"]["model"] = model
+            fast.write_text(json.dumps(quick))
+            run(work / "AuMgbTest", bundle, "--fast-boot", fast)
+            print(f"PASS: {model} fast startup without chime, first note and release")
         if args.editor:
             run("clang++", "-std=c++17", "-fobjc-arc", ROOT / "tests/AuViewTest.mm",
                 "-framework", "Cocoa", "-framework", "AudioToolbox", "-framework", "CoreFoundation",

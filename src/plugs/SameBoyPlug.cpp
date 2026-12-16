@@ -6,9 +6,11 @@
 #include "retroplug/Constants.h"
 #include "retroplug/util/SampleConverter.h"
 #include "generated/bootroms/agb_boot.h"
+#include "generated/bootroms/agb_boot_fast.h"
 #include "generated/bootroms/cgb_boot.h"
 #include "generated/bootroms/cgb_boot_fast.h"
 #include "generated/bootroms/dmg_boot.h"
+#include "generated/bootroms/dmg_boot_fast.h"
 #include "generated/bootroms/sgb_boot.h"
 #include "generated/bootroms/sgb2_boot.h"
 
@@ -33,8 +35,12 @@ GB_model_t getGameboyModelId(GameboyModel model) {
 
 std::string_view findBootRom(GameboyModel model, bool fastBoot) {
 	switch (model) {
-		case GameboyModel::DmgB: return std::string_view((const char*)dmg_boot, dmg_boot_len);
-		case GameboyModel::Agb: return std::string_view((const char*)agb_boot, agb_boot_len);
+		case GameboyModel::DmgB:
+			if (fastBoot) return std::string_view((const char*)dmg_boot_fast, dmg_boot_fast_len);
+			return std::string_view((const char*)dmg_boot, dmg_boot_len);
+		case GameboyModel::Agb:
+			if (fastBoot) return std::string_view((const char*)agb_boot_fast, agb_boot_fast_len);
+			return std::string_view((const char*)agb_boot, agb_boot_len);
 		//case GameboyModel::SgbNtsc: return std::string_view((const char*)sgb_boot, sgb_boot_len);
 		//case GameboyModel::SgbPal: return std::string_view((const char*)sgb_boot, sgb_boot_len);
 		//case GameboyModel::Sgb2: return std::string_view((const char*)sgb2_boot, sgb2_boot_len);

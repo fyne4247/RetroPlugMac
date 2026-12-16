@@ -10,8 +10,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "thirdparty/SameBoy/BootROMs"
 OUTPUT = ROOT / "src/generated/bootroms"
-SIZES = {"dmg_boot": 256, "sgb_boot": 256, "sgb2_boot": 256,
-         "agb_boot": 2304, "cgb_boot": 2304, "cgb_boot_fast": 2304}
+SIZES = {"dmg_boot": 256, "dmg_boot_fast": 256, "sgb_boot": 256, "sgb2_boot": 256,
+         "agb_boot": 2304, "agb_boot_fast": 2304,
+         "cgb_boot": 2304, "cgb_boot_fast": 2304}
 
 
 def assemble(directory, name, size):

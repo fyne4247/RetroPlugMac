@@ -101,6 +101,19 @@ static void checkOffset(Unit& au, unsigned rate) {
 
 int main(int argc, char** argv) {
     try {
+        if (argc == 4 && std::string(argv[2]) == "--fast-boot") {
+            Unit au(retroPlugComponent(argv[1]));
+            loadProject(au, argv[3]);
+            // The cartridge's own startup takes longer on the original DMG.
+            // Three seconds covers both speeds without waiting out the AGB intro.
+            require(au.render(259) < 0.001, "startup chime during fast boot");
+            note(au, 2, true, 100);
+            require(au.render(6) > 0.1, "fast boot missed first note");
+            note(au, 2, false, 0);
+            au.render(10);
+            require(au.render(4) < 0.001, "note stuck after fast boot");
+            return 0;
+        }
         if (argc != 7) throw std::runtime_error("usage: AuMgbTest bundle stock.json soft.json rate frames mixed.json");
         const unsigned rate = std::stoul(argv[4]);
         const unsigned frames = std::stoul(argv[5]);
