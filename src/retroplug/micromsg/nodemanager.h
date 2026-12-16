@@ -13,11 +13,13 @@ namespace micromsg {
 	template <typename NodeType>
 	class NodeManager {
 	private:
-		Node<NodeType> _nodes[(int)NodeType::COUNT];
 		Allocator _alloc;
 		bool _active = false;
+		size_t _requestCount = 0;
 
 		HandlerLookups _handlers;
+		// Nodes must drop queued messages while the allocator is still alive.
+		Node<NodeType> _nodes[(int)NodeType::COUNT];
 
 	public:
 		NodeManager() {
@@ -30,6 +32,7 @@ namespace micromsg {
 
 		template <typename T>
 		void addCall(size_t maxCallCount = DEFAULT_SEND_QUEUE_CAPACITY) {
+			_requestCount += maxCallCount;
 			_alloc.reserveChunks(sizeof(TypedEnvelope<typename T::Arg>), maxCallCount);
 
 			if constexpr (!IsPushType<T>::value) {
@@ -56,10 +59,12 @@ namespace micromsg {
 			assert(!_active);
 			Node<NodeType>& node = _getNode(nodeType);
 
+			// A full queue must still have room for every preallocated reply.
+			const size_t capacity = _requestCount + _handlers.responseCount;
 			for (NodeType t : targets) {
 				auto* target = &_nodes[(int)t];
 				node.setTarget(t, target);
-				target->setSource(nodeType, new RequestQueue(DEFAULT_SEND_QUEUE_CAPACITY));
+				target->setSource(nodeType, capacity ? capacity : DEFAULT_SEND_QUEUE_CAPACITY);
 			}
 
 			return &node;

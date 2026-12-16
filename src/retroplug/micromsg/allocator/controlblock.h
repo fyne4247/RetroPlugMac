@@ -1,10 +1,11 @@
 #pragma once
 
+#include <cstddef>
 #include "atomicrefcount.h"
 #include "types.h"
 
 namespace micromsg {
-	struct ControlBlock {
+	struct alignas(std::max_align_t) ControlBlock {
 		AtomicRefCount refCount;
 		DataQueue* queue;
 		size_t elementCount;

@@ -132,6 +132,8 @@ void SameBoyPlug::init(GameboyModel model) {
 	if (!_state.gb) throw std::bad_alloc();
 
 	GB_init(_state.gb, getGameboyModelId(model));
+	// An embedded synth must never poll the host process for debugger input.
+	GB_set_async_input_callback(_state.gb, nullptr);
 
 	GB_set_pixels_output(_state.gb, (uint32_t*)_state.frameBuffer);
 	GB_set_sample_rate(_state.gb, 44100);

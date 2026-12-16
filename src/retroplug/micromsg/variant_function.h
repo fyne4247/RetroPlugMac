@@ -1,5 +1,7 @@
 #pragma once
 
+#include <cassert>
+#include <functional>
 #include <memory>
 #include "platform.h"
 
@@ -8,8 +10,8 @@
 namespace micromsg {
 	class FunctionWrapperBase {
 	public:
-		virtual ~FunctionWrapperBase() {}
-		virtual void clear() = 0;
+		size_t slot = 0;
+		virtual ~FunctionWrapperBase() = default;
 	};
 
 	template <class T>
@@ -17,10 +19,7 @@ namespace micromsg {
 	public:
 		std::function<T> func;
 
-		FunctionWrapper() {}
-		FunctionWrapper(std::function<T> f) : func(f) {}
-		
-		void clear() override { func = nullptr; }
+		explicit FunctionWrapper(std::function<T> f) : func(std::move(f)) {}
 	};
 
 	class VariantFunction {
