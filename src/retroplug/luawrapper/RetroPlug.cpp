@@ -95,6 +95,7 @@ void luawrappers::registerRetroPlug(sol::state& s) {
 	);
 
 	s.new_usertype<ViewWrapper>("ViewWrapper",
+		"keyHint", &ViewWrapper::keyHint,
 		"requestDialog", &ViewWrapper::requestDialog,
 		"requestMenu", &ViewWrapper::requestMenu
 	);

@@ -127,6 +127,10 @@ function Project.loadRom(path, idx, model, newProject)
 end
 
 function Project.setSelected(idx)
+	-- A key released after Tab or a click will go to the new screen.
+	if System and System ~= _data.systems[idx] and System.desc.romName:match("^MGB") then
+		System:buttons():releaseAllDuration(0)
+	end
 	if idx <= const.MAX_SYSTEMS then
 		_native.selectedSystem = idx - 1
 		_data.system = _data.systems[idx]

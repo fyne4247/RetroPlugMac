@@ -1,5 +1,6 @@
 local Model = require("Model")
 local KeyFilter = require("KeyFilter")
+local inpututil = require("util.input")
 local Menu = require("Menu")
 local mainMenu = require("MainMenu")
 local createNativeMenu = require("MenuHelper")
@@ -73,6 +74,7 @@ end
 
 function View:onKey(key, down)
 	if self._keyFilter:onKey(key, down) == true then
+		if down then self.view.keyHint = inpututil.mgbKeyHint(System, key) end
 		self.model:emit("onKey", key, down)
 	end
 

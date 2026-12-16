@@ -18,7 +18,10 @@ function Serializer.serializeProject(systems, audioSystemStates, projectSettings
 			local inst = util.cloneEnumFields(desc, projectutil.SystemSettingsFields)
 			inst.sameBoy = util.cloneEnumFields(desc.sameBoySettings, projectutil.SameBoySettingsFields)
 			inst.uiComponents = util.deepcopy(system.state)
-			inst.uiComponents.softenMgbNotes = desc.sameBoySettings.softenMgbNotes or nil
+			-- Save false too. An absent preference uses the current default.
+			if desc.romName:match("^MGB") or desc.state == SystemState.RomMissing then
+				inst.uiComponents.softenMgbNotes = desc.sameBoySettings.softenMgbNotes
+			end
 			inst.audioComponents = {}
 
 			inst.input = {

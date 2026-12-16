@@ -203,6 +203,7 @@ local function generateInputMenu(selected, menu, inputType)
 	end
 
 	menu:multiSelect(inputNames, currentIdx, function(v)
+		if selected.desc.romName:match("^MGB") then selected:buttons():releaseAllDuration(0) end
 		local target = selected.inputMap
 		target[inputType] = maps[v + 1]
 		selected:setInputMap(target)
@@ -212,13 +213,22 @@ end
 local function generateMainMenu(menu)
 	local selected = Project.getSelected()
 
-	if selected.desc.state == SystemState.Initialized or selected.desc.state == SystemState.Running then
-		menu:title(selected.desc.romName):separator()
+	-- Logic can suspend audio while stopped. The cartridge and its settings
+	-- remain available during a video timeout.
+	local loaded = selected.desc.state == SystemState.Running or selected.desc.state == SystemState.VideoFeedLost
+	if selected.desc.state == SystemState.Initialized or loaded then
+		menu:title(selected.desc.romName)
+		if selected.desc.romName:match("^MGB") then
+			menu:title("Drag a value up or down to edit")
+			local editKey = inpututil.buttonKey(selected, Button.A)
+			if editKey then menu:title("Hold " .. editKey .. " and tap a direction to edit") end
+		end
+		menu:separator()
 	end
 
 	projectMenu(menu:subMenu("Project"))
 
-	if selected.desc.state == SystemState.Running then
+	if loaded then
 		systemMenu(menu:subMenu("System"), selected)
 
 		local sameBoySettings = selected.desc.sameBoySettings
