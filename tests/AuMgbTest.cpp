@@ -104,11 +104,14 @@ int main(int argc, char** argv) {
         if (argc == 4 && std::string(argv[2]) == "--fast-boot") {
             Unit au(retroPlugComponent(argv[1]));
             loadProject(au, argv[3]);
-            // The cartridge's own startup takes longer on the original DMG.
-            // Three seconds covers both speeds without waiting out the AGB intro.
-            require(au.render(259) < 0.001, "startup chime during fast boot");
+            // The very first MIDI message may arrive before the first render.
             note(au, 2, true, 100);
-            require(au.render(6) > 0.1, "fast boot missed first note");
+            require(au.render(6) > 0.1, "fast boot missed the downbeat");
+            note(au, 2, false, 0);
+            au.render(10);
+            require(au.render(243) < 0.001, "startup chime or stuck note during fast boot");
+            note(au, 2, true, 100);
+            require(au.render(6) > 0.1, "fast boot missed a subsequent note");
             note(au, 2, false, 0);
             au.render(10);
             require(au.render(4) < 0.001, "note stuck after fast boot");

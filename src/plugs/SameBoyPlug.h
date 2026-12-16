@@ -70,6 +70,7 @@ struct SameBoyPlugState {
 
 	GameboyModel model = GameboyModel::Auto;
 	bool fastBoot = false;
+	unsigned bootPadWrites = 0;
 
 	int processTicks = 0;
 
@@ -121,6 +122,9 @@ public:
 	void pressButtons(const StreamButtonPress* presses, size_t pressCount);
 
 	void loadRom(const char* data, size_t size, const SameBoySettings& settings, bool fastBoot);
+
+	// Call only on a newly prepared cartridge, before attaching it to audio.
+	void finishMgbBoot();
 
 	bool watchRom() const { return false; }
 

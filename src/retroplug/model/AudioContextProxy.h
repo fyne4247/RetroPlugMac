@@ -208,9 +208,8 @@ public:
 		plug->setDesc({ inst->romName });
 		plug->loadRom(inst->romData->data(), inst->romData->size(), inst->sameBoySettings, inst->fastBoot);
 
-		if (inst->stateData) {
-			plug->loadState(inst->stateData->data(), inst->stateData->size());
-		}
+		const bool restored = inst->stateData
+			&& plug->loadState(inst->stateData->data(), inst->stateData->size());
 
 		if (inst->sramData) {
 			plug->loadSram(inst->sramData->data(), inst->sramData->size(), false);
@@ -218,6 +217,9 @@ public:
 			inst->sramData = std::make_shared<DataBuffer<char>>(plug->sramSize());
 			plug->saveSram(inst->sramData->data(), inst->sramData->size());
 		}
+
+		// Load preset RAM before the cartridge reads it on startup.
+		if (!restored) plug->finishMgbBoot();
 
 		SystemSwapDesc swap = { inst->idx, plug, std::make_shared<std::string>(inst->audioComponentState) };
 		_node->request<calls::SwapSystem>(NodeTypes::Audio, swap, [inst](const SystemSwapDesc& d) {

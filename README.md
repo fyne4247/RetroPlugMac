@@ -49,6 +49,14 @@ one control at a time. The most recent one determines the sound. The vowel
 colors rise and fall with the pitch. Existing mGB automation uses a different
 mapping, so try this cartridge on a fresh instrument track.
 
+In Logic, set the instrument track’s MIDI Out Channel to 3 when playing
+Wave64 alone. If you combine regions from several imported tracks, check
+the Event List afterward. Logic can change their channels and pitches.
+Use the ready-to-play project or preset to skip the cartridge splash.
+For a fresh mGB cartridge with skipBootRom enabled, the plug-in prepares
+the cartridge during loading so the first MIDI note can play. Regular
+manual boot still shows the original startup sequence.
+
 ### Softer mGB notes
 
 Right-click the mGB screen and choose **Settings → Soften mGB note edges**.

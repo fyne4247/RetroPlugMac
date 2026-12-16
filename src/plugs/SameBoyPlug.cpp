@@ -183,6 +183,38 @@ void SameBoyPlug::loadRom(const char* data, size_t size, const SameBoySettings& 
 	_resetSamples = (size_t)(_sampleRate / 2);
 }
 
+void SameBoyPlug::finishMgbBoot() {
+	if (!_state.isMgb || !_state.fastBoot) return;
+
+	// mGB enables serial during its splash screen, well before the main
+	// loop can process notes. Both stock and Wave64 start polling the pad
+	// continuously in that loop. Ignore isolated writes by the boot ROM.
+	auto* gb = _state.gb;
+	GB_set_joyp_write_callback(gb, [](GB_gameboy_t* machine, uint8_t) {
+		++static_cast<SameBoyPlugState*>(GB_get_user_data(machine))->bootPadWrites;
+	});
+	GB_set_rendering_disabled(gb, true);
+	unsigned readyFrames = 0;
+	// Allow six emulated seconds for a cold DMG. Never run this loop from
+	// the audio callback or when resuming a saved machine.
+	for (unsigned frame = 0; frame < 360; ++frame) {
+		_state.bootPadWrites = 0;
+		GB_run_frame(gb);
+		const bool serialReady = (GB_safe_read_memory(gb, 0xff02) & 0x81) == 0x80
+			&& (GB_safe_read_memory(gb, 0xffff) & 8);
+		if (serialReady && _state.bootPadWrites >= 2) {
+			if (++readyFrames == 2) break;
+		} else {
+			readyFrames = 0;
+		}
+	}
+	GB_set_joyp_write_callback(gb, nullptr);
+	GB_set_rendering_disabled(gb, false);
+	_state.currentAudioFrames = 0;
+	_state.vblankOccurred = false;
+	_resetSamples = 0;
+}
+
 void SameBoyPlug::reset(GameboyModel model, bool fastBoot) {
 	_settings.model = model;
 
