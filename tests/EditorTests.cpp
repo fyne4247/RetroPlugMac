@@ -3,6 +3,7 @@
 #include "luawrapper/UiLuaContext.h"
 #include "model/ControllerBus.h"
 #include <stdexcept>
+#include <filesystem>
 
 static void checkEditor(bool passed, const char* message) {
     if (!passed) throw std::runtime_error(message);
@@ -79,14 +80,49 @@ int main(int argc, char** argv) {
         editor.handleDialogCallback({argv[4]});
         checkEditor(systems[0]->sramData->size() == 32768, "wrong manual save size");
 
+        const auto invalidPath = std::string(argv[4]) + "/cannot-save";
+        auto saveTo = [&](const char* action, const std::string& file) {
+            choose(action);
+            auto request = editor.getViewWrapper()->fetchDialogRequest();
+            checkEditor(request && request->type == DialogType::Save && !request->filters.empty(),
+                        "missing file type or save prompt");
+            editor.handleDialogCallback({file});
+            render(4);
+        };
+        for (const char* action : {"Save .sav As...", "Save State As...", "Save As..."}) {
+            saveTo(action, invalidPath);
+            auto warning = editor.getViewWrapper()->fetchDialogRequest();
+            checkEditor(warning && warning->type == DialogType::Error &&
+                        warning->message.find(invalidPath) != std::string::npos, "missing save error");
+            checkEditor(systems[0]->sramPath == argv[4] && proxy.getProject()->path.empty(),
+                        "a failed save changed the current path");
+        }
+        const auto archive = std::string(argv[4]) + ".rplg";
+        const auto copy = archive + ".rplg";
+        saveTo("Save As...", archive);
+        checkEditor(proxy.getProject()->path == archive && std::filesystem::file_size(archive) > 1024,
+                    "project was not written");
+        std::filesystem::copy_file(archive, copy);
+        editor.onDrop(0, 0, copy.c_str());
+        render(4);
+        checkEditor(proxy.getProject()->path == copy && systems.size() == 1 &&
+                    systems[0]->sameBoySettings.softenMgbNotes, "a copied project targeted its original");
+        choose("Save");
+        render(4);
+        checkEditor(proxy.getProject()->path == copy && !editor.getViewWrapper()->fetchDialogRequest(),
+                    "save after copy failed");
         auto snapshot = editor.saveState();
         checkEditor(snapshot && snapshot->size() > 0, "empty project");
         editor.loadState(snapshot);
         render(2);
         checkEditor(systems.size() == 1 && systems[0]->sameBoySettings.softenMgbNotes, "setting lost");
+        checkEditor(proxy.getProject()->path.empty(), "host recall targeted an external project file");
+        std::cout << "PASS: save errors, manual project round-trip and copied project isolation\n";
         const auto before = systems[0]->romData;
         editor.onDrop(0, 0, "absent.gb");
         checkEditor(systems.size() == 1 && systems[0]->romData == before, "failed drop replaced ROM");
+        auto failure = editor.getViewWrapper()->fetchDialogRequest();
+        checkEditor(failure && failure->type == DialogType::Error, "missing drop error");
         choose("Duplicate Selected");
         render(2);
         checkEditor(systems.size() == 2 && systems[1]->sameBoySettings.softenMgbNotes, "duplicate lost setting");

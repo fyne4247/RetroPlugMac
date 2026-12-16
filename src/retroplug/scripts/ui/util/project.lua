@@ -372,16 +372,9 @@ end
 local function saveProject(path, projectData, systems, systemStates, zipSettings, includeRom)
 	local ok
 
-	local zip
-	if type(path) == "string" and path ~= "" then
-		zip = ZipWriter.new(path, zipSettings)
-		if not zip:isValid() then return Error("Failed to open output file") end
-	else
-		zip = ZipWriter.new(zipSettings)
-	end
-
-	-- Any bail-out below must still close and release the writer, otherwise a
-	-- file-backed save leaves a partially written project on disk.
+	-- Finish the archive before touching the previous project on disk.
+	local zip = ZipWriter.new(zipSettings)
+	if not zip:isValid() then return Error("Failed to create project archive") end
 	local function fail(msg)
 		zip:close()
 		zip:free()
@@ -410,13 +403,16 @@ local function saveProject(path, projectData, systems, systemStates, zipSettings
 		end
 	end
 
-	zip:close()
-
-	if type(path) == "userdata" then
+	local err
+	if not zip:close() then
+		err = Error("Failed to finish the project archive")
+	elseif type(path) == "userdata" then
 		zip:copyTo(path)
+	else
+		err = fs.save(path, zip:getBuffer())
 	end
-
 	zip:free()
+	return err
 end
 
 return {

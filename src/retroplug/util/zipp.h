@@ -137,10 +137,10 @@ namespace zipp {
 			return _valid;
 		}
 
-		void close() {
-			if (_handle) {
-				mz_zip_writer_close(_handle);
-			}
+		bool close() {
+			if (!_handle || !_valid) return false;
+			_valid = false;
+			return mz_zip_writer_close(_handle) == MZ_OK;
 		}
 
 		void free() {

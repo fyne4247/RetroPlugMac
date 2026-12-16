@@ -8,7 +8,6 @@ function Serializer.serializeProject(systems, audioSystemStates, projectSettings
 	local t = {
 		retroPlugVersion = _RETROPLUG_VERSION,
 		projectVersion = _PROJECT_VERSION,
-		path = projectSettings.path,
 		settings = util.cloneEnumFields(projectSettings.settings, projectutil.ProjectSettingsFields),
 		systems = {}
 	}

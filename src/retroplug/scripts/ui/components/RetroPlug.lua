@@ -50,7 +50,7 @@ function RetroPlug.onDrop(paths)
 	end
 
 	if #projects > 0 then
-		Project.load(projects[1])
+		menuutil.handleError(Project.load(projects[1]), "load", "project")
 		return true
 	elseif #roms > 0 then
 		local err = Project.loadRom(roms[1], Project.getSelectedIndex())
@@ -59,7 +59,7 @@ function RetroPlug.onDrop(paths)
 		return true
 	elseif #savs > 0 then
 		local system = Project.getSelected()
-		if system ~= nil then system:loadSram(savs[1], true) end
+		if system ~= nil then menuutil.handleError(system:loadSram(savs[1], true), "load", "SAV") end
 		return true
 	end
 

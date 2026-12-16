@@ -160,9 +160,9 @@ function Project.load(data)
 	if err ~= nil then log.error(err.msg); return err end
 	Project.clear()
 
-	if projectData.path then
-		_native.path = projectData.path
-	end
+	-- A copied project belongs to the file the user opened. Host snapshots
+	-- have no implicit destination for a later manual save.
+	_native.path = type(data) == "string" and data or ""
 
 	util.copyStringFields(projectData.settings, projectutil.ProjectSettingsFields, _native.settings)
 	_ctx:updateSettings()
@@ -196,8 +196,6 @@ function Project.save(path, pretty, immediate)
 		if path == nil then
 			path = _native.path
 			assert(path ~= "")
-		elseif type(path) == "string" then
-			_native.path = path
 		end
 
 		if type(path) == "string" then
@@ -212,7 +210,12 @@ function Project.save(path, pretty, immediate)
 
 		local data = Serializer.serializeProject(_data.systems, audioSystemStates, _native, pretty)
 		local err = projectutil.saveProject(path, data, _data.systems, audioSystemStates, zipSettings, Project.settings.includeRom)
-		if err ~= nil then log.obj(err) end
+		if err ~= nil then
+			log.obj(err)
+			if type(path) == "string" then require("dialog").showError(err.msg) end
+		elseif type(path) == "string" then
+			_native.path = path
+		end
 
 		timer:log()
 	end)

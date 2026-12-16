@@ -139,8 +139,7 @@ function System:saveSram(path)
 	end
 
 	if path == nil or path == "" then
-		log.error("Failed to write .sav - Failed to get a path to save to!")
-		return
+		return Error("Choose a location with Save .sav As...")
 	end
 
 	log.info("Saving SRAM to " .. path)
@@ -165,14 +164,12 @@ function System:saveState(path)
 	local req = FetchStateRequest.new()
 	req.systems[self._desc.idx + 1] = ResourceType.State
 
+	local result = Error("No emulator state available")
 	_ctx:fetchResources(req, function(systemStates)
 		local data = systemStates.states[self._desc.idx + 1]
-		if not isNullPtr(data) then
-			return fs.save(path, data)
-		else
-			log.error("Failed to fetch state at index " .. self._desc.idx);
-		end
+		if not isNullPtr(data) then result = fs.save(path, data) end
 	end)
+	return result
 end
 
 function System:sram()

@@ -155,6 +155,9 @@ void RetroPlugView::ProcessDialog() {
 	DialogRequestPtr dialog = viewWrapper->fetchDialogRequest();
 	if (dialog) {
 		switch (dialog->type) {
+		case DialogType::Error:
+			GetUI()->ShowMessageBox(dialog->message.c_str(), "RetroPlug", kMB_OK);
+			break;
 		case DialogType::Save: {
 			std::string p = ws2s(BasicFileSave(GetUI(), dialog->filters, tstr(dialog->fileName)));
 			std::vector<std::string> paths;
