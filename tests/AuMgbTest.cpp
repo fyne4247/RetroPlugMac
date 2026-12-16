@@ -20,7 +20,7 @@ static void note(Unit& au, int channel, bool on, int velocity, unsigned offset =
 static void boot(Unit& au, const char* project, unsigned rate) {
     loadProject(au, project);
     au.render(4 * rate / 512 + 1);
-    require(au.render(4) < 0.001, "ROM still sounding before note");
+    require(au.render(4) == 0, "ROM did not reach digital silence before note");
 }
 
 static void checkEdges(Unit& raw, Unit& soft, unsigned rate, unsigned frames) {
@@ -50,6 +50,39 @@ static void checkEdges(Unit& raw, Unit& soft, unsigned rate, unsigned frames) {
             require(tail < release * 0.25, "pulse release still has a large spike");
         }
     }
+}
+
+// A gain ramp over the whole mix would duck a held note every time
+// another instrument plays. Pan the two pulse channels apart to catch it.
+static void checkIndependentVoices(Unit& au, unsigned rate, unsigned frames) {
+    check(MusicDeviceMIDIEvent(au.unit, 0xb0, 10, 0, 0), "pan left");
+    check(MusicDeviceMIDIEvent(au.unit, 0xb1, 10, 127, 0), "pan right");
+    const unsigned segment = rate / 40 / frames + 1;
+    au.render(segment, nullptr, frames);
+    std::vector<float> left, right;
+    note(au, 1, true, 100);
+    au.render(segment, &left, frames, &right);
+    double held = peak(left, 0, left.size());
+    require(held > 0.1 && peak(right, 0, right.size()) < 0.001, "first pulse is not isolated");
+    for (bool on : {true, false}) {
+        left.clear();
+        right.clear();
+        note(au, 2, on, 8);
+        au.render(segment, &left, frames, &right);
+        // One pulse cycle at MIDI note 65 takes about 2.86 ms. Shorter
+        // windows can contain only the low part of its 12.5% duty cycle.
+        const unsigned window = rate / 320;
+        for (size_t i = 0; i + window <= left.size(); i += rate / 4000) {
+            double level = peak(left, i, i + window);
+            require(level > 0.83 * held && level < 1.08 * held, "quiet pulse disturbed held voice");
+        }
+        double level = peak(right, right.size() / 2, right.size());
+        require(on ? level > 0.005 && level < 0.04 : level < 0.001, "wrong quiet pulse level");
+        require(peak(right, 0, right.size()) < 0.04, "quiet pulse edge spike during overlap");
+    }
+    note(au, 1, false, 0);
+    au.render(4 * segment, nullptr, frames);
+    require(au.render(4) < 0.001, "held voice stuck");
 }
 
 // The DAW may put both a note-off and a new note into one block.
@@ -90,6 +123,7 @@ int main(int argc, char** argv) {
         auto level = restored.render(4);
         std::cout << "restored attack=" << level << " body=" << restored.render(4) << '\n';
         require(level > 0.001 && level < 0.04, "soft note setting not restored");
+        checkIndependentVoices(soft, rate, frames);
         if (rate == 44100) {
             Unit mixed(component, rate);
             boot(mixed, argv[6], rate);

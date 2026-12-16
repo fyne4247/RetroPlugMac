@@ -53,7 +53,8 @@ struct Unit {
         check(AudioUnitSetProperty(unit, kAudioUnitProperty_ClassInfo,
             kAudioUnitScope_Global, 0, &state, sizeof(state)), "restore AU state");
     }
-    double render(unsigned blocks, std::vector<float>* capture = nullptr, unsigned frames = 512) {
+    double render(unsigned blocks, std::vector<float>* capture = nullptr, unsigned frames = 512,
+                  std::vector<float>* rightCapture = nullptr) {
         if (!frames || frames > 512) throw std::runtime_error("invalid render size");
         double peak = 0;
         for (unsigned block = 0; block < blocks; ++block) {
@@ -70,6 +71,7 @@ struct Unit {
             sampleTime += frames;
             for (unsigned i = 0; i < frames; ++i) {
                 if (capture) capture->push_back(left[i]);
+                if (rightCapture) rightCapture->push_back(right[i]);
                 if (!std::isfinite(left[i]) || !std::isfinite(right[i]))
                     throw std::runtime_error("non-finite audio");
                 peak = std::max(peak, std::max(std::abs(double(left[i])), std::abs(double(right[i]))));
