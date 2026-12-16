@@ -31,6 +31,24 @@ Double-click the screen to choose a cartridge or drag a ROM onto it. A matching
 plays the wave channel, 4 plays noise and 5 plays polyphonically. For LSDj,
 choose a sync mode in its additional menu.
 
+### Wave64 cartridges
+
+With the separate Wave64 build of mGB, play on MIDI channel 3. Start with
+MIDI note 57 for a pitch near 220 Hz. The shape number on the cartridge is
+hexadecimal. For example, shape `20` is the first vowel.
+
+| Sound | Cartridge display | CC1 values |
+| --- | --- | --- |
+| Original mGB | 00–0F | 0–31 |
+| New classics | 10–1F | 32–63 |
+| Vowels | 20–3F | 64–127 |
+
+Each pair of CC1 values selects one shape. A CC2 sweep from 0 to 127 plays
+only the vowels, from ah through eh, ee, oh and oo and back toward ah. Use
+one control at a time. The most recent one determines the sound. The vowel
+colors rise and fall with the pitch. Existing mGB automation uses a different
+mapping, so try this cartridge on a fresh instrument track.
+
 ### Softer mGB notes
 
 Right-click the mGB screen and choose **Settings → Soften mGB note edges**.
@@ -249,6 +267,18 @@ exercise stereo playback, note timing, project recall, routing and editor
 actions. Omit `--editor` on a machine without a GUI session. The last command
 also requires Lua 5.3 or newer. Premake calls the configuration `x64` even
 though these scripts build native arm64 code.
+
+If you have built the companion Wave64 cartridge, you can make an offline
+listening page with the local Audio Unit and its matching generated wave table.
+
+```sh
+python3 -B tests/make_wave64_preview.py /path/to/mGB.gb /path/to/nibbles.txt
+```
+
+Open `build/Auditions/Wave64.html` in a browser. The page plays recordings of
+all 64 shapes and two CC2 sweeps. It works without an internet connection.
+Use `--model dmgB` for the original Game Boy or `--soften` to hear the optional
+note treatment. Use `--out` to keep separate previews.
 
 When testing an older component by hand, run the host with
 `CFFIXED_USER_HOME` set to an absolute temporary directory. Older debug
