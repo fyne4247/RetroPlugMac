@@ -38,7 +38,9 @@ function System:setInputMap(inputMap)
 end
 
 function System:clone()
-	return System.fromSystemDesc(SystemDesc.new(self._desc))
+	local clone = System.fromSystemDesc(SystemDesc.new(self._desc))
+	clone.state = util.deepcopy(self.state)
+	return clone
 end
 
 function System:setSram(data, reset)
@@ -77,6 +79,7 @@ function System:installRom(rom, path, relink)
 	local name = util.getRomName(rom)
 	if not relink then
 		d:clearCartridgeState()
+		self.state.resumeMgbSnapshot = nil
 		if path and path ~= "" then
 			local savPath = pathutil.changeExt(path, "sav")
 			if fs.exists(savPath) then

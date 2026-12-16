@@ -74,7 +74,12 @@ local function projectMenu(menu)
 		:action("Save As...", saveProject(true))
 		:separator()
 		:subMenu("Save Options")
-			:multiSelect({ "Prefer SRAM", "Prefer State" }, settings.saveType, function(v) settings.saveType = v end)
+			:multiSelect({ "Prefer SRAM", "Prefer State" }, settings.saveType, function(v)
+				settings.saveType = v
+				for _, system in ipairs(Project.systems) do
+					system.state.resumeMgbSnapshot = nil
+				end
+			end)
 			:separator()
 			:select("Include ROM", settings.includeRom, function(v) settings.includeRom = v end)
 			:parent()

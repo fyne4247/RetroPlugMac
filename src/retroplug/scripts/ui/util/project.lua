@@ -255,7 +255,13 @@ local function createProjectSystems(projectData, zip)
 			system.state = SystemState.RomMissing
 		end
 
-		if projectData.settings.saveType == "state" then
+		-- Older mGB archives requested SRAM but stored zero bytes, so they
+		-- actually resumed a snapshot. Preserve that behavior on later saves,
+		-- including in mixed projects, until the user changes Save Options.
+		local resumeMgb = projectData.settings.saveType == "sram" and res.state ~= nil
+			and system.romName:match("^MGB") ~= nil
+			and (not res.sram or inst.uiComponents.resumeMgbSnapshot == true)
+		if projectData.settings.saveType == "state" or resumeMgb then
 			if res.state then
 				log.info("Loading from save state")
 				system.stateData = res.state
@@ -279,6 +285,7 @@ local function createProjectSystems(projectData, zip)
 		system.uiComponentState = serpent.dump(inst.uiComponents)
 
 		local sys = System.fromSystemDesc(system)
+		sys.state.resumeMgbSnapshot = resumeMgb or nil
 		sys:setInputMap(inpututil.getInputMap(Globals.inputConfigs, inst.input))
 
 		table.insert(systems, sys)

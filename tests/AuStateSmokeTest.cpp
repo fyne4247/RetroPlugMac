@@ -9,6 +9,10 @@ int main(int argc, char** argv) {
         Unit first(component);
         loadProject(first, argv[1]);
         first.render(350); // Boot the ROM before delivering MIDI.
+        // The input can itself be a snapshot of the test note. The
+        // cartridge ignores a second note-on of the same held pitch.
+        check(MusicDeviceMIDIEvent(first.unit, 0x80, 60, 0, 0), "release old note");
+        first.render(8);
         check(MusicDeviceMIDIEvent(first.unit, 0x90, 60, 100, 0), "MIDI note on");
         double originalPeak = first.render(5);
         auto saved = first.save();

@@ -44,6 +44,28 @@ def mixed_project(work, rom):
     return path
 
 
+def check_legacy_resume(work, bundle):
+    # Old mGB projects often requested SRAM but used the machine state
+    # because their 1.sav entries were empty. Saving again must not turn a
+    # running patch into a cold boot now that there is real RAM in the zip.
+    legacy = work / "old-empty-ram.zip"
+    with zipfile.ZipFile(work / "legacy.zip") as original, zipfile.ZipFile(legacy, "w") as dest:
+        for name in original.namelist():
+            data = original.read(name)
+            if name == "project.lua":
+                assert b'saveType = "state"' in data
+                data = data.replace(b'saveType = "state"', b'saveType = "sram"')
+            dest.writestr(name, b"" if name == "1.sav" else data)
+    saved = work / "resumed.zip"
+    run(work / "AuStateSmokeTest", legacy, saved, bundle)
+    with zipfile.ZipFile(saved) as archive:
+        if b"resumeMgbSnapshot = true" not in archive.read("project.lua"):
+            raise SystemExit("old snapshot fallback will be forgotten on the next load")
+        if len(archive.read("1.sav")) != 32768:
+            raise SystemExit("legacy project was not upgraded with full cartridge RAM")
+    print("PASS: legacy mGB project resumes immediately after saving again")
+
+
 def check_cartridge_ram(work, bundle, rom):
     # mGB uses an MBC1 with 32 KiB of RAM and no battery. A zero-length
     # battery save loses every in-cartridge preset.
@@ -107,6 +129,7 @@ def main():
                     raise SystemExit("wrong soft note setting in saved state")
                 if archive.read("1.gb") != rom.read_bytes():
                     raise SystemExit("saved project cartridge differs")
+        check_legacy_resume(work, bundle)
         check_cartridge_ram(work, bundle, rom)
         mixed = mixed_project(work, rom)
         for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
