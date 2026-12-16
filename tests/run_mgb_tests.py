@@ -109,6 +109,7 @@ def main():
     parser.add_argument("rom", type=Path)
     parser.add_argument("--bundle", type=Path, default=ROOT / "build/au-clt/RetroPlugMac.component")
     parser.add_argument("--editor", action="store_true", help="also open the Cocoa editor offscreen (requires a Mac GUI session)")
+    parser.add_argument("--leaks", action="store_true", help="check 35 instance lifetimes with macOS leaks")
     args = parser.parse_args()
     rom, bundle = args.rom.resolve(), args.bundle.resolve()
     if not rom.is_file() or rom.read_bytes()[0x134:0x137] != b"MGB":
@@ -156,6 +157,16 @@ def main():
             fast.write_text(json.dumps(quick))
             run(work / "AuMgbTest", bundle, "--fast-boot", fast)
             print(f"PASS: {model} fast startup without chime, first note and release")
+        if args.leaks:
+            host = work / "AuLifetimeTest"
+            run("clang++", "-std=c++17", "-O2", ROOT / "tests/AuLifetimeTest.mm",
+                "-framework", "Foundation", "-framework", "AudioToolbox", "-o", host)
+            result = subprocess.run(["leaks", "-quiet", "-atExit", "--", host, bundle, normal],
+                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            if (result.returncode or "PASS: 35 plug-in lifetimes" not in result.stdout
+                    or ": 0 leaks for 0 total leaked bytes" not in result.stdout):
+                raise SystemExit(result.stdout[-3500:] or "macOS leaks did not verify shutdown")
+            print("PASS: 35 AU lifetimes with no reported leaks or file descriptor growth")
         if args.editor:
             run("clang++", "-std=c++17", "-fobjc-arc", ROOT / "tests/AuViewTest.mm",
                 "-framework", "Cocoa", "-framework", "AudioToolbox", "-framework", "CoreFoundation",

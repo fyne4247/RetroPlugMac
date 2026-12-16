@@ -256,7 +256,7 @@ To build and test an uninstalled copy on Apple Silicon, run
 
 ```sh
 bash scripts/build_au_clt.sh Release
-python3 tests/run_mgb_tests.py /path/to/mGB.gb --editor --bundle build/au-clt-release/RetroPlugMac.component
+python3 tests/run_mgb_tests.py /path/to/mGB.gb --editor --leaks --bundle build/au-clt-release/RetroPlugMac.component
 bash tests/run_mac_checks.sh /path/to/mGB.gb release_x64
 ```
 
@@ -264,7 +264,9 @@ The release bundle stays in `build/au-clt-release`. For a debug build, omit
 `Release`, the `--bundle` argument and its path, and `release_x64`. Debug builds
 use `build/au-clt`. Both test runners isolate the plug-in’s settings. They
 exercise stereo playback, note timing, project recall, routing and editor
-actions. Omit `--editor` on a machine without a GUI session. The last command
+actions. Omit `--editor` on a machine without a GUI session. The optional
+`--leaks` check uses the macOS leaks utility to check repeated opens and
+closes, including sessions closed before playback. The last command
 also requires Lua 5.3 or newer. Premake calls the configuration `x64` even
 though these scripts build native arm64 code.
 

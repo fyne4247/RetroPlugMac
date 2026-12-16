@@ -8,6 +8,7 @@
 
 #include "config.h"
 #include "platform/Path.h"
+#include "platform/Platform.h"
 #include "resource.h"
 
 #include "luawrapper/generated/CompiledScripts.h"
@@ -76,11 +77,17 @@ RetroPlugController::RetroPlugController(double sampleRate)
 
 	_proxy.setScriptDirs(configDir.string(), scriptPath.string());
 
-	if (fs::exists(scriptPath)) {
-		_scriptWatcher.addWatch(scriptPath.string(), &_listener, true);
+	try {
+		_scriptWatcher.addWatch(configDir.string(), &_listener, true);
+#ifndef COMPILE_LUA_SCRIPTS
+		if (fs::exists(scriptPath)) {
+			_scriptWatcher.addWatch(scriptPath.string(), &_listener, true);
+		}
+#endif
+	} catch (const FW::Exception& error) {
+		// Losing live reload must not prevent the host from opening a project.
+		spdlog::warn("Could not watch files for changes: {}", error.what());
 	}
-
-	_scriptWatcher.addWatch(configDir.string(), &_listener, true);
 }
 
 RetroPlugController::~RetroPlugController() {
