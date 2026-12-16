@@ -19,7 +19,7 @@ using SystemViewPtr = std::unique_ptr<SystemView>;
 class RetroPlugView : public IControl {
 private:
 	AudioContextProxy* _proxy;
-	std::vector<SystemView*> _views;
+	std::vector<SystemViewPtr> _views;
 	SystemIndex _activeIdx = NO_ACTIVE_SYSTEM;
 
 	EHost _host;
@@ -43,8 +43,8 @@ public:
 
 	SystemView* GetActiveView() {
 		SystemIndex idx = _proxy->getProject()->selectedSystem;
-		if (idx != NO_ACTIVE_SYSTEM) {
-			return _views[idx];
+		if (static_cast<size_t>(idx) < _views.size()) {
+			return _views[idx].get();
 		}
 
 		return nullptr;

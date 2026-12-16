@@ -108,6 +108,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("rom", type=Path)
     parser.add_argument("--bundle", type=Path, default=ROOT / "build/au-clt/RetroPlugMac.component")
+    parser.add_argument("--editor", action="store_true", help="also open the Cocoa editor offscreen (requires a Mac GUI session)")
     args = parser.parse_args()
     rom, bundle = args.rom.resolve(), args.bundle.resolve()
     if not rom.is_file() or rom.read_bytes()[0x134:0x137] != b"MGB":
@@ -148,6 +149,11 @@ def main():
         mixed = mixed_project(work, rom)
         for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
             run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block), mixed)
+        if args.editor:
+            run("clang++", "-std=c++17", "-fobjc-arc", ROOT / "tests/AuViewTest.mm",
+                "-framework", "Cocoa", "-framework", "AudioToolbox", "-framework", "CoreFoundation",
+                "-o", work / "AuViewTest")
+            run(work / "AuViewTest", bundle, normal)
         if any(path.read_bytes() != expected for path, expected in custom.items()):
             raise SystemExit("startup overwrote a user configuration or input map")
         if not log.read_bytes().startswith(b"earlier session\n"):

@@ -26,7 +26,7 @@ RetroPlugView::RetroPlugView(IRECT b, UiLuaContext* lua, AudioContextProxy* prox
 		const auto& systems = _proxy->getProject()->systems;
 
 		for (const SystemDescPtr& system : systems) {
-			if (system->state == SystemState::Running) {
+			if (system->state == SystemState::Running && static_cast<size_t>(system->idx) < _views.size()) {
 				const VideoBuffer& videoBuffer = video.buffers[system->idx];
 
 				if (videoBuffer.hasData) {
@@ -129,7 +129,7 @@ void RetroPlugView::Draw(IGraphics& g) {
 
 	const auto& systems = _proxy->getProject()->systems;
 	for (size_t i = 0; i < systems.size(); ++i) {
-		SystemView* view = _views[i];
+		SystemView* view = _views[i].get();
 		const SystemDescPtr& system = systems[i];
 
 		if (system->state == SystemState::Running) {
@@ -193,7 +193,7 @@ void RetroPlugView::ProcessDialog() {
 void RetroPlugView::UpdateLayout() {
 	if (_views.empty()) {
 		for (size_t i = 0; i < MAX_SYSTEMS; ++i) {
-			_views.push_back(new SystemView(i, GetUI()));
+			_views.push_back(std::make_unique<SystemView>(i, GetUI()));
 		}
 	}
 
@@ -291,11 +291,11 @@ void RetroPlugView::UpdateLayout() {
 void RetroPlugView::UpdateSelected() {
 	SystemIndex idx = _proxy->getProject()->selectedSystem;
 
-	for (auto view : _views) {
+	for (const auto& view : _views) {
 		view->SetAlpha(INACTIVE_ALPHA);
 	}
 
-	if (idx != NO_ACTIVE_SYSTEM) {
+	if (static_cast<size_t>(idx) < _views.size()) {
 		_views[idx]->SetAlpha(ACTIVE_ALPHA);
 	}
 
