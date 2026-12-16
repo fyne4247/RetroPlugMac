@@ -25,17 +25,37 @@ NOTE: Depending on your system configuration, you may need to install the [lates
 
 ## Usage
 
-- Double click to open file browser, or drag a rom on to the UI to load
-- A .sav with the same name as your rom will be loaded if it is present
-- Right click to bring up a menu with various options
-- The emulator state is saved in to the project file in your DAW when you hit save, which will persist your changes.  **YOUR .sav IS NOT AUTO SAVED**.  If you want to save out the .sav then do so from the SRAM context menu.
-- For mGB, the usual Arduinoboy rules apply: https://github.com/trash80/mGB - no additional config needed, just throw notes at it!
-- For LSDj, an additional menu will appear in the settings menu, allowing you to set sync modes (Arduinoboy emulation)
+Double-click the screen to choose a cartridge or drag a ROM onto it. A matching
+`.sav` file is loaded if present. Right-click the screen for controls. For
+[mGB](https://github.com/trash80/mGB), MIDI channels 1 and 2 play pulses, 3
+plays the wave channel, 4 plays noise and 5 plays polyphonically. For LSDj,
+choose a sync mode in its additional menu.
+
+### Softer mGB notes
+
+Right-click the mGB screen and choose **Settings → Soften mGB note edges**.
+Use this when a quiet note starts or ends with a loud tick. The option removes
+the level jump from the simulated sound circuit, then fades in each voice over
+4 milliseconds and fades it out over 1 millisecond. Held voices keep playing.
+It defaults to off, applies only to the selected mGB system, and saves with the
+project. If you use two systems, set it separately on each.
+
+### Saving sounds
+
+Saving the host project includes the plug-in session. To export a separate
+cartridge save, use **System → Save .sav As...**. The plug-in leaves the original
+`.sav` alone until you explicitly save it. mGB uses 32 KiB of cartridge memory.
+
+Under **Project → Save Options**, **Prefer State** resumes the running machine.
+**Prefer SRAM** boots the cartridge with its saved presets. Older mGB projects
+that carried an empty cartridge save keep resuming their snapshot until you
+choose a save preference. **Include ROM** lets a project reopen without locating
+the original cartridge file.
 
 ## Configuration
 RetroPlug is configurable with Lua configuration files.  The configuration files are written on first load if they do not exist, and will be written to the following locations:
 - Windows: `C:\Users\USERNAME\AppData\Roaming\RetroPlug`
-- macOS: `~/Library/Application Support/RetroPlug`
+- macOS: `~/Library/Application Support/RetroPlug/0.3`
 
 You can get to this folder quickly by using the `Settings -> Open Settings Folder...` option in the context menu.
 
@@ -106,34 +126,29 @@ LeftStickLeft, LeftStickRight, LeftStickDown, LeftStickUp, RightStickLeft, Right
 
 All key/button names are CASE SENSITIVE!
 
-## Multiple Instances
-You can load multiple instances of the emulator in a single window, and link them with virtual link cables.  The goal of this feature is to offer a streamlined way of working with multiple instances of LSDj.  You can create an additional emulator instance using the `Project -> Add Instance` submenu.  Choose one of the following options:
-- **Load ROM...** - Loads a ROM from disk in to the new instance.
-- **Duplicate** - Creates an exact copy of the currently active instance by coying its state.
+## Multiple systems
 
-Additional information:
-- You can create up to 4 instances.
-- Instances are linked when the `Game Link` option is enabled.  This has to be done on every instance that is to be linked.
-- Using the default keyboard layout, you can move between instances with the `Tab` key.
+Use **Project → Add System** to load a cartridge or duplicate the selected
+system, up to four screens. Use `Tab` to switch screens with the default
+keyboard map. To link LSDj systems, turn on **Game Link** on each one.
 
-### Audio Routing
-By default, the output of all instances will be summed together in to a single stereo output.  The `Project -> Audio Routing` menu contains additional options for audio routing:
+### Audio routing
 
-- **Stereo Mixdown** - The default option.  Mixes the audio of all instances in to two stereo channels.
-- **Two Channels Per Instance** - Each instance will output on its own 2 channels.  Instance 1 will output on channels 1-2, instance 2 will output on channels 3-4, etc.  This may require additional configuration in your DAW.  _This feature is not available in the standalone version._  _The macOS Audio Unit registers as a stereo-only instrument so that Logic and other hosts list it in the standard instrument menu; multi-channel-per-instance output is therefore not available in the AU (all instances are summed to the stereo mixdown)._
+This Mac Audio Unit mixes all screens to a single stereo output. Use separate
+plug-in tracks if you want independent faders or effects.
 
-### MIDI Routing
-By default, each instance receives all MIDI messages received on all channels.  The `Project -> MIDI Routing` menu contains additional options for MIDI routing:
+### MIDI routing
 
-- **All Channels to All Instances** - The default option.  Sends all messages received to all instances.
-    - A usage example for this mode could be using LSDj in the Arduinoboy MIDI sync mode, where you want multiple instances to sync to a single `C-2` note on.
-- **Four Channels Per Instance** - Evenly maps MIDI channels across up to four instances.
-    - The first instance will receive channels 1-4, the second will receive channels 5-8, etc.
-    - This is handy for mGB, since it allows you to evenly split all 16 MIDI channels across 4 mGB instances.
-    - Also useful for LSDj in MIDI Map mode, since the mode makes use of 2 channels per instance.
-- **One Channel Per Instance** - Similar to the mode above but for more simplistic uses.
-    - The first instance will receive MIDI from channel 1, the second will receive MIDI from channel 2, etc.
-    - A more obvious choice if you want control over individual instances when using the Arduinoboy MIDI sync mode (LSDj).
+Choose **Project → MIDI Routing** to control which screens respond to your notes.
+
+- **All Channels to All Systems** sends the same notes to every screen by
+  default. Two copies of mGB can play the same part together. This mode also
+  lets you reach mGB poly mode on channel 5.
+- **Four Channels Per System** maps channels 1–4 to the first screen, 5–8 to
+  the second, and so on. Each screen receives its group as channels 1–4.
+  For example, use channel 7 to play the second mGB wave channel.
+- **One Channel Per System** maps channels 1–4 to screens 1–4 respectively.
+  Each screen receives its own notes on channel 1.
 
 ### Multi LSDj Setup
 For LSDj versions lower than v6.1.0, one instance of LSDj needs to be set to `MASTER` and the others need to be set to `SLAVE`.  Versions v6.1.0 and above no longer have these modes, but have a singular `LSDJ` mode, where the instance that initiates playing automatically becomes the master.  It appears there may be additional overhead to this new mode that may make things go slightly out of sync - so it is recommended that if you want perfect sync between more than one instance of LSDj that you use one of the MIDI sync modes.  This will sync both instances to your DAW, rather than to each other.
@@ -210,15 +225,6 @@ Prerequisites
 
 All other dependencies are included in the repository.  Run `configure.bat`, this will write a project to `build/vs2019/RetroPlug.sln`.  Open and build.
 
-### Softer mGB notes
-
-Right-click the mGB screen and choose **Settings → Soften mGB note edges**.
-Use this when a quiet note starts or ends with a loud tick. The option removes
-the level jump from the simulated sound circuit, then fades in each voice over
-4 milliseconds and fades it out over 1 millisecond. Held voices keep playing.
-It defaults to off, applies only to the selected mGB system, and saves with the
-project. If you use two systems, set it separately on each.
-
 ### Mac
 Builds an arm64 (Apple Silicon) Audio Unit. Full Xcode is **not** required — the
 Command Line Tools are enough.
@@ -228,29 +234,35 @@ Prerequisites
 - Python 3 and [RGBDS](https://github.com/gbdev/rgbds) (tested with 1.0.4) for the first build. The script builds SameBoy’s replacement boot ROMs from the included sources.
 - The bundled `./premake5-mac` supplies Premake.
 
-Build a local copy of the Audio Unit with
-```sh
-bash scripts/build_au_clt.sh
-```
-This generates the Makefiles with `./premake5-mac gmake2`, builds the core and
-its dependencies with the Command Line Tools, packages the AUv2 bundle, and
-stages it under `build/au-clt/RetroPlugMac.component`.
-
-To test this local build before installation, pass a local mGB ROM. The tests
-run in a separate process, check sound on all four MIDI channels, and restore
-a saved project into a new instance.
+To build and test an uninstalled copy on Apple Silicon, run
 
 ```sh
-python3 tests/run_mgb_tests.py /path/to/mGB.gb
+bash scripts/build_au_clt.sh Release
+python3 tests/run_mgb_tests.py /path/to/mGB.gb --editor --bundle build/au-clt-release/RetroPlugMac.component
+bash tests/run_mac_checks.sh /path/to/mGB.gb release_x64
 ```
 
-To install into your user plug-ins folder and validate:
+The release bundle stays in `build/au-clt-release`. For a debug build, omit
+`Release`, the `--bundle` argument and its path, and `release_x64`. Debug builds
+use `build/au-clt`. Both test runners isolate the plug-in’s settings. They
+exercise stereo playback, note timing, project recall, routing and editor
+actions. Omit `--editor` on a machine without a GUI session. The last command
+also requires Lua 5.3 or newer. Premake calls the configuration `x64` even
+though these scripts build native arm64 code.
+
+When testing an older component by hand, run the host with
+`CFFIXED_USER_HOME` set to an absolute temporary directory. Older debug
+versions can overwrite keyboard maps and settings at launch.
+
+Installation is optional. Back up your current component and close your audio
+hosts first. This command replaces the current user copy and refreshes the AU
+registry. Use only one installed copy of the instrument.
+
 ```sh
-bash scripts/package_au.sh Debug "$HOME/Library/Audio/Plug-Ins/Components" \
-  "$PWD/build/gmake2/bin/x64/Debug"
+bash scripts/package_au.sh Release "$HOME/Library/Audio/Plug-Ins/Components" \
+  "$PWD/build/gmake2/bin/x64/Release"
 auval -v aumu 2wvF Tmtt
 ```
-Use `/Library/Audio/Plug-Ins/Components` (with `sudo`) for a system-wide install.
 
 ## Troubleshooting
 Please refrain from asking usage questions in GitHub issues, and use them purely for bugs and feature requests.  If you need help, the official support chat for this plugin is on the PSG Cabal discord channel: https://discord.gg/V3GyA5dtqB
