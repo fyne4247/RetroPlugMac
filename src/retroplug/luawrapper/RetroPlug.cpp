@@ -55,6 +55,13 @@ void luawrappers::registerRetroPlug(sol::state& s) {
 		"romData", &SystemDesc::romData,
 		"sramData", &SystemDesc::sramData,
 		"stateData", &SystemDesc::stateData,
+		"clearCartridgeState", [](SystemDesc& d) {
+			// A duplicate can still own the old buffers.
+			d.stateData.reset();
+			d.sramData.reset();
+			d.sramPath.clear();
+			d.audioComponentState.clear();
+		},
 		"fastBoot", &SystemDesc::fastBoot,
 		"keyInputConfig", &SystemDesc::keyInputConfig,
 		"padInputConfig", &SystemDesc::padInputConfig,

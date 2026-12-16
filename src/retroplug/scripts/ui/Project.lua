@@ -6,6 +6,8 @@ local log = require("log")
 local util = require("util")
 local Timer = require("timer")
 local GameboySystem = require("System")
+local fileutil = require("util.file")
+local Error = require("Error")
 local Globals = require("Globals")
 local Serializer = require('project.serialize')
 
@@ -106,6 +108,24 @@ function Project.addSystem(systemType)
 	return system
 end
 
+-- File menu and drag-and-drop share a validation step. A failed read
+-- must not clear a project, add an empty screen or change its model.
+function Project.loadRom(path, idx, model, newProject)
+	local data, err = fileutil.readRom(path)
+	if err then return err end
+	if newProject then Project.clear() end
+	local system
+	if idx == 0 then
+		if #_data.systems >= const.MAX_SYSTEMS then return Error("All Game Boy screens are occupied") end
+		system = Project.addSystem()
+	else
+		system = _data.systems[idx]
+	end
+	if not system then return Error("Game Boy screen is missing") end
+	if model ~= nil then system.desc.sameBoySettings.model = model end
+	system:installRom(data, path)
+end
+
 function Project.setSelected(idx)
 	if idx <= const.MAX_SYSTEMS then
 		_native.selectedSystem = idx - 1
@@ -129,6 +149,7 @@ function Project.removeSystem(idx)
 	if idx ~= 0 then
 		table.remove(_data.systems, idx)
 		_ctx:removeSystem(idx - 1)
+		Project.setSelected(Project.getSelectedIndex())
 	else
 		log.error("Failed to remove system: Invalid index " .. idx)
 	end

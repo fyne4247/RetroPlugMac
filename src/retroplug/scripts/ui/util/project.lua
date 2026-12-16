@@ -1,4 +1,5 @@
 local fileutil = require("util.file")
+local const = require("const")
 local inpututil = require("util.input")
 local serpent = require("serpent")
 local json = require("json")
@@ -182,6 +183,9 @@ local function upgradeAndValidateProject(projectData, config)
 		return nil, err
 	end
 
+	if #projectData.systems > const.MAX_SYSTEMS then
+		return nil, "Project contains more than four Game Boys"
+	end
 	return projectData, err
 end
 
@@ -214,7 +218,7 @@ local function loadSystemResources(projectData, inst, idx, zip)
 
 	if t.rom == nil or isNullPtr(t.rom) then
 		if fs.exists(inst.romPath) then
-			t.rom = fs.load(inst.romPath)
+			t.rom = fileutil.readRom(inst.romPath)
 		end
 	end
 
@@ -224,7 +228,7 @@ local function loadSystemResources(projectData, inst, idx, zip)
 		end
 	end
 
-	if t.rom == nil or isNullPtr(t.rom) then t.rom = nil; log.warn("Couldn't find ROM") end
+	if not fileutil.isRom(t.rom) then t.rom = nil; log.warn("Missing or incomplete ROM") end
 	--if t.state == nil or isNullPtr(t.state) then t.state = nil; log.warn("Couldn't find state data") end
 	--if t.sram == nil or isNullPtr(t.sram) then t.sram = nil; log.warn("Couldn't find SRAM data") end
 

@@ -3,7 +3,7 @@ local menuutil = require("util.menu")
 local inpututil = require("util.input")
 local pathutil = require("pathutil")
 local filters = require("filters")
-local fs = require("fs")
+local fileutil = require("util.file")
 local Globals = require("Globals")
 
 local NO_ACTIVE_SYSTEM = 0
@@ -13,32 +13,18 @@ local MainMenu = {}
 
 function MainMenu.loadProjectOrRom()
 	return menuutil.loadHandler({ filters.PROJECT_FILTER, filters.ROM_FILTER, filters.ZIPPED_ROM_FILTER }, "project", function(path)
-		local ext = pathutil.ext(path)
+		local ext = (pathutil.ext(path) or ""):lower()
 		if ext == "rplg" or ext == "retroplug" then
 			return Project.load(path)
 		elseif ext == "gb" or ext == "gbc" or ext == "zip" then
-			Project.clear()
-			return Project.addSystem():loadRom(path)
+			return Project.loadRom(path, NO_ACTIVE_SYSTEM, nil, true)
 		end
 	end)
 end
 
 local function loadRom(idx, model)
 	return menuutil.loadHandler({ filters.ROM_FILTER, filters.ZIPPED_ROM_FILTER }, "ROM", function(path)
-		local system
-
-		if idx == NO_ACTIVE_SYSTEM then
-			system = Project.addSystem()
-		else
-			system = Project.systems[idx]
-		end
-
-		if system ~= nil then
-			system._desc.sameBoySettings.model = model
-			system:loadRom(path)
-		else
-			log.error("Failed to load ROM, system index does not exist:", idx)
-		end
+		return Project.loadRom(path, idx, model)
 	end)
 end
 
@@ -160,11 +146,11 @@ end
 function MainMenu.findMissingRom(romPath)
 	dialog.loadFile({ filters.ROM_FILTER, filters.ZIPPED_ROM_FILTER }, function(path)
 		if path then
+			local romData, err = fileutil.readRom(path)
+			if err then return menuutil.handleError(err, "locate", "ROM") end
 			for _, system in ipairs(Project.systems) do
-				if romPath == system.desc.romPath then
-					system.desc.romPath = path
-					local romData = fs.load(path)
-					if romData then system:loadRom(romData) end
+				if system.desc.state == SystemState.RomMissing and romPath == system.desc.romPath then
+					system:installRom(romData, path, true)
 				end
 			end
 		end
