@@ -1,19 +1,39 @@
-# Mac instrument review and mGB audition
+# Mac instrument review and mGB controls
 
-## Status
+## Local controls update, 16 December 2026
 
-The local work is in the sibling checkout `RetroPlugMac-audio-review` on
-`review/mgb-audio`. Its baseline was `8cd1a807`. The compatibility merge at
-`8c7fd11b` brings together the existing stereo AU work and Mac fixes. The
-tested code is `2ab3a67f`. The original checkout remains on local main
-`349c9b64`. No main merge, push, installation or release was performed.
+The previous Mac work was reviewed, pushed and merged in PR #2 at
+`2acec917` on `main`. The Wave64 cartridge was published separately in
+`fyne4247/mGB` at `5e8915a`. The controls follow-up is local to the
+`RetroPlugMac-keys` checkout on `fix/mgb-controls`, based on `2acec917`.
+The implementer checked and tested `74cd894b`. No separate review, push or
+merge has taken place for this follow-up. The cartridge is unchanged.
 
-One implementer investigated the Mac port, reviewed the changes and ran
-the checks below. The separate cartridge team independently tested both
-AU versions. A full independent source review of the Mac changes is still
-pending. For the Wave64 phase plan see `HANDOFF.md`. The separate local
-mGB fork has its own `AGENT_HANDOFF.md` on `wave64` at `3c72cda`, with the
-reviewed integration at `d14dc5c`. Both are awaiting owner approval for merge.
+- mGB and Wave64 use soft note edges unless an explicit preference is saved.
+  The prior build omitted false, so older sessions without the flag inherit
+  the new default. The current build saves either choice per system.
+- The editor honors cartridge filters, releases held keys on focus and map
+  changes, and spaces taps so mGB can poll them. The original DMG needs
+  longer than the color models. Mouse edits use normal Game Boy buttons
+  and wait for the visible cursor to reach the selected value.
+- A or S alone did not reproduce the reported screen stall. The old LSDj
+  Shift binding could trigger Select plus the mGB edit key and switch the
+  display off. The editor now offers click-to-wake and keeps Settings
+  available when the host pauses audio. The saved demo uses D to edit.
+  The Logic profile uses X. See the README for controls and test commands.
+- Release build, both native and AU suites, leak checks, project recall,
+  and Cocoa editor tests passed on stock mGB and Wave64. The extra editor
+  matrix covered both profiles on DMG B, CGB C, CGB E and AGB. The installed
+  user AU matched the tested build and passed signature checks and auval.
+  The existing preset-name warning remains. A fresh host found the user
+  component through macOS, restored the demo, played MIDI and read back
+  changed screen values. The system-wide AU and input maps are unchanged.
+- The owner approved the installation. The previous user component, a
+  verified ZIP and settings are in the local RetroPlug support folder under
+  `Backups/2026-12-16_083048`. Both versions display 0.3.4. The installed
+  executable SHA-256 begins with `3ffccf05d89a`. A separate saved demo copy
+  excludes autosaves and undo data. The open Logic project has unsaved
+  changes and was left alone. Live Logic playback of this update is unverified.
 
 ## What the tick was
 
@@ -27,12 +47,10 @@ A separate controlled test played MIDI note 65 at velocity 8 on channel 2.
 The first 5 ms peaked at −18.1 dBFS and the held tone peaked at −35.6 dBFS.
 With **Settings → Soften mGB note edges**, both measured −35.6 dBFS.
 The option subtracts the offset before filtering and smooths each active
-voice independently over 4 ms at the start and 1 ms at the end. It defaults
-to off, saves per machine and leaves the native waveform edges audible.
-Old songs keep their original setting. The currently installed AU lacks
-this control. Wave64 itself works in the existing AU.
+voice independently over 4 ms at the start and 1 ms at the end. There is
+no volume threshold or noise gate in this control.
 
-## Verified on Apple Silicon
+## Earlier Apple Silicon checks for PR #2
 
 Rebuild and test commands are in the README. The clean Release build from
 the tracked tree matched the staged copy in `build/Ready`. Its local signature
@@ -68,10 +86,9 @@ code preserves custom settings and existing log content.
 
 ## NEXT ACTION
 
-Keep the staged component separate until the owner authorizes installation.
-If authorized, preserve the existing user component outside the plug-in
-scan directories, leave the system copy alone and verify which component
-Logic actually loads. Check a saved project and the new menu in Logic.
-Before merging, obtain review and owner approval and reconcile the original
-branch divergence without overwriting local changes. Publishing requires a
-separate owner request.
+Preserve the open Logic session. When the owner is ready to switch projects,
+check the separate Wave64 demo in Logic with its saved keyboard profile.
+Use a manual edit between CC1 and CC2 messages. If a screen stalls again,
+record the keyboard profile, selected system, audio transport and any
+screen message. Keep the controls branch local pending a publishing request
+and review it before any merge.
