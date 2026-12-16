@@ -4,13 +4,24 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+python3 scripts/build_bootroms.py
 ./premake5-mac gmake2
 
-# Build the host compiler before the core's Lua generation step. Use the
-# existing boot ROM headers, as in the Xcode build, without regenerating ROMs.
-for project in lua ScriptCompiler SameBoy liblsdj minizip simplefilewatcher gainput RetroPlug; do
-  make -C build/gmake2 -f "$project.make" -j3 CC='clang -arch arm64' CXX='clang++ -arch arm64'
+build_project() {
+  make -C build/gmake2 -f "$1.make" -j3 CC='clang -arch arm64' CXX='clang++ -arch arm64' "${@:2}"
+}
+
+# Premake expands file globs at configuration time. On a clean checkout the
+# generated C++ files do not exist until ScriptCompiler has run once.
+build_project lua
+build_project ScriptCompiler
+( cd build/gmake2 && ./bin/x64/Debug/ScriptCompiler ../../src/compiler.config.lua )
+./premake5-mac gmake2
+for project in SameBoy liblsdj minizip simplefilewatcher gainput; do
+  build_project "$project"
 done
+# The scripts are ready. Avoid regenerating them in parallel with compilation.
+build_project RetroPlug PREBUILDCMDS=
 
 # Premake's Make backend otherwise links SharedLib as a dylib. AUv2 needs an
 # mh_bundle, and its Xcode-specific automatic install hook must be suppressed.

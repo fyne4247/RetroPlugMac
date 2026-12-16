@@ -216,9 +216,10 @@ Command Line Tools are enough.
 
 Prerequisites
 - Xcode Command Line Tools (`xcode-select --install`)
-- No separate Premake install needed — the bundled `./premake5-mac` is used.
+- Python 3 and [RGBDS](https://github.com/gbdev/rgbds) (tested with 1.0.4) for the first build. The script builds SameBoy’s replacement boot ROMs from the included sources.
+- The bundled `./premake5-mac` supplies Premake.
 
-Build and install the Audio Unit:
+Build a local copy of the Audio Unit with
 ```sh
 bash scripts/build_au_clt.sh
 ```

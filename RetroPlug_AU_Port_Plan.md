@@ -143,19 +143,12 @@ Plugin code: MIT (upstream). Do not redistribute LSDJ (see license text in earli
 
 ## Building from a clean checkout
 
-Incremental builds in a long-lived working copy can hide missing inputs. When
-building a fresh clone or worktree, note:
-
-1. `src/generated/bootroms/*.h` is **not** in the repository (`src/generated` is
-   ignored). The `SameBoyBootRoms` target cannot regenerate it here: the
-   installed rgbds is newer than SameBoy 0.15.7's assembly syntax and fails with
-   `Undefined macro AGB`. Copy the headers from a working copy or re-extract them
-   from the SameBoy v0.15.7 release, as in Phase 1 item 4.
-2. That target's prebuild step also assumes `build/xcode4/obj/x64/$CONFIG/SameBoyBootRoms/`
-   already exists and fails with `Failed to create ... SameBoyLogo.2bpp` if it does not.
-
-Build order for a clean tree: `ScriptCompiler` → run it over `src/compiler.config.lua`
-→ `RetroPlugMac-auv2` → `scripts/package_au.sh`.
+Use `bash scripts/build_au_clt.sh` with Apple Silicon Command Line Tools, Python 3
+and RGBDS on PATH. This stages the stereo AU under `build/au-clt/`. The script
+generates any missing SameBoy boot ROM headers from the vendored replacement
+boot ROM sources, compiles the Lua scripts, and lets Premake discover those
+generated C++ files before compiling the core. The installation step in the
+README is separate.
 
 ## Known caveats
 
