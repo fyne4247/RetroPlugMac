@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -115,6 +116,12 @@ def main():
         parser.error("build the local AU first, or pass --bundle")
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
+        # Foundation resolves Application Support through the process home.
+        # Keep even old Debug builds away from installed maps and session logs.
+        home = work / "test-home"
+        home.mkdir()
+        os.environ["CFFIXED_USER_HOME"] = str(home)
+        settings = home / "Library/Application Support/RetroPlug/0.3"
         for name in ("AuMgbTest", "AuStateSmokeTest"):
             run("clang++", "-std=c++17", "-O2", ROOT / "tests" / (name + ".cpp"),
                 "-framework", "AudioToolbox", "-framework", "CoreFoundation", "-o", work / name)
@@ -129,11 +136,23 @@ def main():
                     raise SystemExit("wrong soft note setting in saved state")
                 if archive.read("1.gb") != rom.read_bytes():
                     raise SystemExit("saved project cartridge differs")
+        custom = {}
+        for item in ("config.lua", "input/logic.lua"):
+            path = settings / item
+            custom[path] = path.read_bytes() + b"\n-- simulated user settings\n"
+            path.write_bytes(custom[path])
+        log = settings / "log.txt"
+        log.write_bytes(b"earlier session\n")
         check_legacy_resume(work, bundle)
         check_cartridge_ram(work, bundle, rom)
         mixed = mixed_project(work, rom)
         for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
             run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block), mixed)
+        if any(path.read_bytes() != expected for path, expected in custom.items()):
+            raise SystemExit("startup overwrote a user configuration or input map")
+        if not log.read_bytes().startswith(b"earlier session\n"):
+            raise SystemExit("startup discarded an existing plug-in log")
+        print("PASS: existing configuration, keyboard map and log preserved")
 
 
 if __name__ == "__main__":

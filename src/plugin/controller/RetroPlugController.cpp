@@ -2,7 +2,7 @@
 
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
-#include <spdlog/sinks/basic_file_sink.h>
+#include <spdlog/sinks/rotating_file_sink.h>
 //#include <spdlog/sinks/msvc_sink.h>
 
 #include "config.h"
@@ -44,7 +44,9 @@ RetroPlugController::RetroPlugController(double sampleRate)
 	auto console_sink = std::make_shared<spdlog::sinks::stdout_color_sink_mt>();
 	console_sink->set_level(spdlog::level::debug);
 
-	auto file_sink = std::make_shared<spdlog::sinks::basic_file_sink_mt>((configPath / "log.txt").string(), true);
+	// A new AU instance should not erase the log for an existing one.
+	auto file_sink = std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+		(configPath / "log.txt").string(), 1024 * 1024, 1);
 	file_sink->set_level(spdlog::level::info);
 
 	//auto msvc_sink = std::make_shared<spdlog::sinks::msvc_sink_st>();
