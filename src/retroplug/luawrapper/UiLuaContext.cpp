@@ -191,7 +191,12 @@ bool UiLuaContext::setup(bool updateProject) {
 
 	// TODO: Fix naming of this too!
 	s.create_named_table("nativeutil",
-		"mergeMenu", mergeMenu
+		"mergeMenu", [](Menu* source, Menu* target) {
+			// The audio side hands over an allocated tree. mergeMenu copies
+			// each entry, so only the UI tree is needed after this call.
+			std::unique_ptr<Menu> audioMenu(source);
+			mergeMenu(audioMenu.get(), target);
+		}
 	);
 
 	s["LUA_MENU_ID_OFFSET"] = LUA_UI_MENU_ID_OFFSET;

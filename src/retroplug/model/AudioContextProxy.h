@@ -119,7 +119,7 @@ public:
 		_node = node;
 
 		node->on<calls::TransmitVideo>([&](const VideoStream& buffer) {
-			videoCallback(buffer);
+			if (videoCallback) videoCallback(buffer);
 		});
 
 		node->on<calls::SramChanged>([&](const SetDataRequest& req) {

@@ -1,0 +1,10 @@
+# Included after Premake's AU makefile, from build/gmake2.
+CHECK_CXX = clang++ -std=c++17 -Wno-deprecated-declarations $(INCLUDES) $(DEFINES) -UNDEBUG
+CHECK_SANITIZERS = -fsanitize=address,undefined -fno-omit-frame-pointer
+.PHONY: native-checks
+native-checks:
+	@$(CHECK_CXX) $(CHECK_SANITIZERS) ../../tests/MenuTests.cpp ../../src/plugin/view/Menu.cpp ../../src/retroplug/platform/Menu.cpp -o ../MenuTests
+	@../MenuTests
+	@$(CHECK_CXX) $(CHECK_SANITIZERS) ../../tests/DataBufferTests.cpp -o ../DataBufferTests
+	@../DataBufferTests
+	@$(CHECK_CXX) ../../tests/EditorTests.cpp $(LIBS) -framework AppKit -framework CoreFoundation -framework CoreServices -framework IOKit -framework CoreAudio -framework Security -o ../EditorTests

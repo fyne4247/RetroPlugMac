@@ -35,7 +35,7 @@ void luawrappers::registerRetroPlug(sol::state& s) {
 	s.create_named_table("nativeshell",
 		"getConfigPath", []() { return ws2s(getConfigPath().wstring()); },
 		"getContentPath", [](const tstring& path) { return ws2s(getContentPath(path).wstring()); }
-		#ifdef WIN32
+		#if defined(WIN32) || defined(RP_MACOS)
 		,"openShellFolder", openShellFolder
 		#endif
 	);

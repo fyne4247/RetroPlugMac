@@ -98,14 +98,10 @@ local function projectMenu(menu)
 			:multiSelect({ "1x", "2x", "3x", "4x" }, settings.zoom - 1, function(v) settings.zoom = v + 1 end)
 			:parent()
 		:separator()
+		-- This build declares only stereo output. Keep older routing
+		-- values in project files without offering an ineffective switch.
 		:subMenu("Audio Routing")
-			:multiSelect({
-				"Stereo Mixdown",
-				"Two Channels Per System"
-			}, settings.audioRouting, function(v)
-				settings.audioRouting = v
-				Project.updateSettings()
-			end)
+			:title("Stereo Mixdown (all systems)")
 			:parent()
 		:subMenu("MIDI Routing")
 			:multiSelect({
@@ -122,15 +118,15 @@ local function systemMenu(menu, system)
 	menu:action("Load ROM...", loadRom(system.desc.idx + 1, GameboyModel.Auto))
 		:subMenu("Load ROM As")
 			:action("AGB...", loadRom(system.desc.idx + 1, GameboyModel.Agb))
-			:action("CGB C...", loadRom(system.desc.idx + 1, GameboyModel.CgbC))
-			:action("CGB E (default)...", loadRom(system.desc.idx + 1, GameboyModel.CgbE))
+			:action("CGB C (default)...", loadRom(system.desc.idx + 1, GameboyModel.CgbC))
+			:action("CGB E...", loadRom(system.desc.idx + 1, GameboyModel.CgbE))
 			:action("DMG B...", loadRom(system.desc.idx + 1, GameboyModel.DmgB))
 			:parent()
 		:action("Reset", function() system:reset() end)
 		:subMenu("Reset As")
 			:action("AGB", function() system:reset(GameboyModel.Agb) end)
-			:action("CGB C", function() system:reset(GameboyModel.CgbC) end)
-			:action("CGB E (default)", function() system:reset(GameboyModel.CgbE) end)
+			:action("CGB C (default)", function() system:reset(GameboyModel.CgbC) end)
+			:action("CGB E", function() system:reset(GameboyModel.CgbE) end)
 			:action("DMG B", function() system:reset(GameboyModel.DmgB) end)
 			:parent()
 		:separator()
@@ -192,26 +188,23 @@ end
 
 local function generateInputMenu(selected, menu, inputType)
 	local inputNames = {}
+	local maps = {}
 
 	local current = selected.inputMap[inputType].filename
 	local currentIdx = -1
 
-	for i, v in pairs(Globals.inputConfigs) do
+	for _, v in ipairs(Globals.inputConfigs) do
 		local map = v[inputType]
 		if map ~= nil then
-			if map.filename == current then
-				currentIdx = i - 1
-			end
-
-			local name = getInputConfigName(v.config)
-			table.insert(inputNames, name)
+			if map.filename == current then currentIdx = #maps end
+			table.insert(maps, map)
+			table.insert(inputNames, getInputConfigName(v.config))
 		end
 	end
 
 	menu:multiSelect(inputNames, currentIdx, function(v)
-		local map = Globals.inputConfigs[v + 1]
 		local target = selected.inputMap
-		target[inputType] = map[inputType]
+		target[inputType] = maps[v + 1]
 		selected:setInputMap(target)
 	end)
 end
@@ -261,8 +254,8 @@ local function generateStartMenu(menu)
 	menu:action("Load Project or ROM...", MainMenu.loadProjectOrRom())
 		:subMenu("Load ROM As...")
 			:action("AGB...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.Agb))
-			:action("CGB C...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbC))
-			:action("CGB E (default)...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbE))
+			:action("CGB C (default)...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbC))
+			:action("CGB E...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.CgbE))
 			:action("DMG B...", loadRom(NO_ACTIVE_SYSTEM, GameboyModel.DmgB))
 end
 

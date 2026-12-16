@@ -42,6 +42,7 @@ RetroPlugView::RetroPlugView(IRECT b, UiLuaContext* lua, AudioContextProxy* prox
 }
 
 RetroPlugView::~RetroPlugView() {
+	_proxy->videoCallback = nullptr;
 	_proxy->setRenderingEnabled(false);
 }
 
@@ -79,18 +80,19 @@ void RetroPlugView::OnMouseDown(float x, float y, const IMouseMod& mod) {
 	if (menu) {
 		_menu.Clear();
 
-		MenuCallbackMap callbacks;
-		callbacks.reserve(1000);
-
-		_menu.SetFunction([&](IPopupMenu* menu) {
+		// Submenus inherit this callback as they are built. Keep the
+		// callbacks alive until the host has finished using the popup.
+		auto callbacks = std::make_shared<MenuCallbackMap>();
+		_menu.SetFunction([this, callbacks](IPopupMenu* menu) {
 			IPopupMenu::Item* chosen = menu->GetChosenItem();
 			if (chosen) {
 				int tag = chosen->GetTag();
-				if (tag >= 0 && tag < callbacks.size()) {
-					callbacks[tag]();
+				if (tag >= 0 && static_cast<size_t>(tag) < callbacks->size()) {
+					(*callbacks)[tag]();
+				} else if (tag >= LUA_AUDIO_MENU_ID_OFFSET) {
+					_proxy->onMenuResult(tag);
 				} else if (tag >= LUA_UI_MENU_ID_OFFSET) {
 					_lua->onMenuResult(tag);
-					_proxy->onMenuResult(tag);
 				}
 
 				ProcessDialog();
@@ -99,7 +101,7 @@ void RetroPlugView::OnMouseDown(float x, float y, const IMouseMod& mod) {
 			}
 		});
 
-		MenuTool::createMenu(&_menu, menu, callbacks);
+		MenuTool::createMenu(&_menu, menu, *callbacks);
 		delete menu;
 
 		GetUI()->CreatePopupMenu(*this, _menu, x, y);

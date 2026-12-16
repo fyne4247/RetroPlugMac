@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include "Menu.h"
 #include "FileDialog.h"
 
@@ -7,7 +8,7 @@ using DialogRequestPtr = std::shared_ptr<DialogRequest>;
 
 class ViewWrapper {
 private:
-	Menu* _menu = nullptr;
+	std::unique_ptr<Menu> _menu;
 	DialogRequestPtr _dialogRequest = nullptr;
 
 public:
@@ -25,12 +26,10 @@ public:
 	}
 
 	void requestMenu(Menu* menu) {
-		_menu = menu;
+		_menu.reset(menu);
 	}
 
 	Menu* fetchMenu() {
-		Menu* menu = _menu;
-		_menu = nullptr;
-		return menu;
+		return _menu.release();
 	}
 };

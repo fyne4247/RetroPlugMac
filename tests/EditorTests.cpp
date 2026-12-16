@@ -1,0 +1,110 @@
+// Headless editor integration. Uses the real Lua bindings, menu callbacks,
+// emulation and UI/audio message queue, without showing a window or using Logic.
+#include "luawrapper/UiLuaContext.h"
+#include "model/ControllerBus.h"
+#include <stdexcept>
+
+static void checkEditor(bool passed, const char* message) {
+    if (!passed) throw std::runtime_error(message);
+}
+
+static int findId(Menu& menu, const std::string& name) {
+    for (auto* item : menu.getItems()) {
+        if (item->getType() == MenuItemType::SubMenu) {
+            int id = findId(*static_cast<Menu*>(item), name);
+            if (id >= 0) return id;
+        } else if (item->getType() == MenuItemType::Select && static_cast<Select*>(item)->getName() == name) {
+            return item->getId();
+        } else if (item->getType() == MenuItemType::Action && static_cast<Action*>(item)->getName() == name) {
+            return item->getId();
+        }
+    }
+    return -1;
+}
+
+int main(int argc, char** argv) {
+    try {
+        if (argc != 5) throw std::runtime_error("usage: EditorTests configDir copied.gb replacement.gb test.sav");
+        micromsg::NodeManager<NodeTypes> bus;
+        TimeInfo time;
+        AudioController audio(&time, 44100);
+        AudioContextProxy proxy(&audio);
+        UiLuaContext editor;
+        connectControllers(bus, proxy, audio);
+        audio.setAudioSettings({2, 0, 44100});
+        editor.init(&proxy, argv[1], "");
+        proxy.setScriptDirs(argv[1], "");
+        auto render = [&](int blocks) {
+            for (int i = 0; i < blocks; ++i) {
+                float l[512]{}, r[512]{};
+                float* outputs[] = {l, r};
+                audio.process(outputs, 512);
+                proxy.update(0.01);
+                editor.update(0.01);
+            }
+        };
+        auto choose = [&](const char* name) {
+            editor.onMouseDown(0, 0, MouseMod{false, true});
+            std::unique_ptr<Menu> menu(editor.getViewWrapper()->fetchMenu());
+            checkEditor(menu != nullptr, "menu disappeared");
+            // Both "Add System" and "System" offer "Load ROM...".
+            Menu* group = menu.get();
+            if (std::string(name) == "Load ROM...") {
+                for (auto* item : menu->getItems()) {
+                    if (item->getType() == MenuItemType::SubMenu &&
+                        static_cast<Menu*>(item)->getName() == "System")
+                        group = static_cast<Menu*>(item);
+                }
+                checkEditor(group != menu.get(), "missing System menu");
+            }
+            int id = findId(*group, name);
+            if (id < LUA_UI_MENU_ID_OFFSET) throw std::runtime_error(std::string("missing menu item ") + name);
+            menu.reset();
+            editor.onMenuResult(id);
+        };
+
+        render(1);
+        editor.onDrop(0, 0, argv[2]);
+        render(350);
+        auto& systems = proxy.getProject()->systems;
+        checkEditor(systems.size() == 1 && systems[0]->state == SystemState::Running, "drop failed");
+        for (int i = 0; i < 101; ++i) {
+            choose("Soften mGB note edges");
+            render(1);
+            checkEditor(systems[0]->sameBoySettings.softenMgbNotes == (i % 2 == 0), "stale menu value");
+        }
+        choose("Save .sav As...");
+        auto dialog = editor.getViewWrapper()->fetchDialogRequest();
+        checkEditor(dialog && dialog->type == DialogType::Save, "no save dialog");
+        editor.handleDialogCallback({argv[4]});
+        checkEditor(systems[0]->sramData->size() == 32768, "wrong manual save size");
+
+        auto snapshot = editor.saveState();
+        checkEditor(snapshot && snapshot->size() > 0, "empty project");
+        editor.loadState(snapshot);
+        render(2);
+        checkEditor(systems.size() == 1 && systems[0]->sameBoySettings.softenMgbNotes, "setting lost");
+        const auto before = systems[0]->romData;
+        editor.onDrop(0, 0, "absent.gb");
+        checkEditor(systems.size() == 1 && systems[0]->romData == before, "failed drop replaced ROM");
+        choose("Duplicate Selected");
+        render(2);
+        checkEditor(systems.size() == 2 && systems[1]->sameBoySettings.softenMgbNotes, "duplicate lost setting");
+        choose("Load ROM...");
+        dialog = editor.getViewWrapper()->fetchDialogRequest();
+        checkEditor(dialog && dialog->type == DialogType::Load, "no load dialog");
+        editor.handleDialogCallback({argv[3]});
+        render(3);
+        checkEditor(systems[1]->romPath == argv[3] && !systems[1]->stateData, "replacement carried a snapshot");
+        checkEditor(systems[0]->romData == before && systems[1]->sramData != systems[0]->sramData,
+                    "duplicate altered original buffers");
+        choose("Remove System");
+        render(3);
+        checkEditor(systems.size() == 1 && proxy.getProject()->selectedSystem == 0, "removed wrong screen");
+        std::cout << "PASS: drop, repeated menus, save, restore, duplicate, replace and remove\n";
+        return 0;
+    } catch (const std::exception& e) {
+        std::cerr << "FAIL: " << e.what() << '\n';
+        return 1;
+    }
+}
