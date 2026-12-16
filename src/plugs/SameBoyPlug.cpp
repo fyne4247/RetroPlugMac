@@ -67,20 +67,28 @@ SameBoyPlug::SameBoyPlug() {
 }
 
 void SameBoyPlug::pressButtons(const StreamButtonPress* presses, size_t pressCount) {
+	if (!pressCount) return;
 	const double samplesPerMs = _sampleRate / 1000.0;
-
+	// A press and release can arrive in a single block. Let mGB poll each
+	// transition, including the gap between two taps of the same direction.
+	// Stock mGB on the original DMG needs a full video frame per change.
+	// Other cartridges retain the timing supplied by their input scripts.
+	const double minimumMs = !_state.isMgb ? 0.0 : (_state.model == GameboyModel::DmgB ? 18.0 : 8.0);
+	if (!_state.isMgb && _state.buttonQueue.empty()) _state.nextButtonFrame = _state.buttonFrame;
+	_state.nextButtonFrame = std::max(_state.nextButtonFrame, _state.buttonFrame);
 	for (size_t i = 0; i < pressCount; ++i) {
-		int offset = 0;
-		if (_state.buttonQueue.size() > 0) {
-			offset = _state.buttonQueue.back().offset + _state.buttonQueue.back().duration;
-		}
+		const auto& press = presses[i];
+		_state.buttonQueue.push({_state.nextButtonFrame, press.button, press.down});
+		const double ms = std::max(minimumMs, press.duration);
+		_state.nextButtonFrame += static_cast<uint64_t>(samplesPerMs * ms);
+	}
+}
 
-		_state.buttonQueue.push(OffsetButton {
-			.offset = offset,
-			.duration = (int)(samplesPerMs * presses[i].duration),
-			.button = presses[i].button,
-			.down = presses[i].down
-		});
+static void applyButtons(SameBoyPlugState& state) {
+	while (!state.buttonQueue.empty() && state.buttonQueue.front().frame <= state.buttonFrame + state.currentAudioFrames) {
+		const auto& event = state.buttonQueue.front();
+		GB_set_key_state(state.gb, (GB_key_t)event.button, event.down);
+		state.buttonQueue.pop();
 	}
 }
 
@@ -159,10 +167,21 @@ static void clearSerial(SameBoyPlugState& state) {
 	state.bitToSend = true;
 }
 
+// Scheduled edits belong to the previous copy of the running cartridge.
+static void clearMgbButtons(SameBoyPlugState& state) {
+	if (!state.isMgb) return;
+	while (!state.buttonQueue.empty()) state.buttonQueue.pop();
+	state.nextButtonFrame = state.buttonFrame;
+	GB_set_key_mask(state.gb, static_cast<GB_key_mask_t>(0));
+}
+
 void SameBoyPlug::setSettings(const SameBoySettings& settings) {
 	if (_settings.gameLink != settings.gameLink) clearSerial(_state);
 	_settings = settings;
 	if (_state.gb) {
+		// Mechanical switch bounce can turn a single key press into multiple
+		// edits on mGB.
+		if (_state.isMgb) GB_set_emulate_joypad_bouncing(_state.gb, false);
 		mgb_set_note_edges(_state.gb, _state.isMgb && settings.softenMgbNotes ? &_state.noteEdges : nullptr);
 	}
 }
@@ -223,6 +242,7 @@ void SameBoyPlug::reset(GameboyModel model, bool fastBoot) {
 
 	GB_switch_model_and_reset(_state.gb, getGameboyModelId(model));
 	clearSerial(_state);
+	clearMgbButtons(_state);
 	_state.noteEdges = {};
 	setSettings(_settings);
 
@@ -329,6 +349,7 @@ bool SameBoyPlug::loadState(const char* source, size_t size) {
 	// swallow the first half second of a song when Logic reopens its AU.
 	_resetSamples = 0;
 	clearSerial(_state);
+	clearMgbButtons(_state);
 	_state.noteEdges = {};
 	setSettings(_settings);
 	return true;
@@ -388,24 +409,9 @@ void SameBoyPlug::update(size_t audioFrames) {
 			_state.linkTicksRemain = LINK_TICKS_MAX;
 		}
 
-		// Send button presses if required
-		while (!_state.buttonQueue.empty() && _state.buttonQueue.front().offset <= _state.currentAudioFrames) {
-			OffsetButton b = _state.buttonQueue.front();
-			_state.buttonQueue.pop();
-
-			GB_set_key_state(_state.gb, (GB_key_t)b.button, b.down);
-		}
-
+		applyButtons(_state);
 		const int ticks = GB_run(_state.gb);
 		if (_state.linkTicksRemain > 0) _state.linkTicksRemain -= ticks;
-	}
-
-	size_t buttonRemain = _state.buttonQueue.size();
-	for (size_t i = 0; i < buttonRemain; i++) {
-		OffsetButton button = _state.buttonQueue.front();
-		button.offset -= _state.currentAudioFrames;
-		_state.buttonQueue.push(button);
-		_state.buttonQueue.pop();
 	}
 
 	_state.serialFrame += audioFrames;
@@ -427,32 +433,13 @@ void SameBoyPlug::updateMultiple(SameBoyPlug** plugs, size_t plugCount, size_t a
 			SameBoyPlugState* s = st[i];
 
 			if (s->currentAudioFrames < audioFrames) {
-				// Send button presses if required
-				while (!s->buttonQueue.empty() && s->buttonQueue.front().offset <= s->currentAudioFrames) {
-					OffsetButton b = s->buttonQueue.front();
-					s->buttonQueue.pop();
-
-					GB_set_key_state(s->gb, (GB_key_t)b.button, b.down);
-				}
-
+				applyButtons(*s);
 				GB_run(s->gb);
 			} else {
 				complete++;
 			}
 		}
 	}
-
-	for (size_t i = 0; i < plugCount; i++) {
-		SameBoyPlugState* s = st[i];
-		size_t buttonRemain = s->buttonQueue.size();
-
-		for (size_t i = 0; i < buttonRemain; i++) {
-			OffsetButton button = s->buttonQueue.front();
-			button.offset -= s->currentAudioFrames;
-			s->buttonQueue.push(button);
-			s->buttonQueue.pop();
-		}
-	}	
 
 	for (size_t i = 0; i < plugCount; i++) {
 		plugs[i]->updateAV(audioFrames);
@@ -486,6 +473,7 @@ void SameBoyPlug::patchMemory(DirectAccessType::Enum memoryType, DataBuffer<char
 }
 
 void SameBoyPlug::updateAV(size_t audioFrames) {
+	_state.buttonFrame += audioFrames;
 	const size_t sampleCount = audioFrames * 2;
 	/*if (sampleCount > _audioScratchSize) {
 		if (_audioScratch) {
@@ -516,6 +504,13 @@ void SameBoyPlug::updateAV(size_t audioFrames) {
 	if (_videoBuffer->data.get()) {
 		if (_state.vblankOccurred) {
 			memcpy(_videoBuffer->data.get(), _state.frameBuffer, FRAME_BUFFER_SIZE);
+			if (_state.isMgb) {
+				size_t size = 0;
+				const auto* sprites = static_cast<const uint8_t*>(
+					GB_get_direct_access(_state.gb, GB_DIRECT_ACCESS_OAM, &size, nullptr));
+				const bool lcdOn = (GB_safe_read_memory(_state.gb, 0xff40) & 0x80) != 0;
+				_videoBuffer->mgb = MgbDisplay::read(sprites, size, lcdOn, !_state.buttonQueue.empty());
+			}
 			_videoBuffer->hasData = true;
 		}
 	}

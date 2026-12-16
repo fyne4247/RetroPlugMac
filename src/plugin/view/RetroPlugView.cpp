@@ -26,7 +26,8 @@ RetroPlugView::RetroPlugView(IRECT b, UiLuaContext* lua, AudioContextProxy* prox
 		const auto& systems = _proxy->getProject()->systems;
 
 		for (const SystemDescPtr& system : systems) {
-			if (system->state == SystemState::Running && static_cast<size_t>(system->idx) < _views.size()) {
+			if ((system->state == SystemState::Running || system->state == SystemState::VideoFeedLost)
+				&& static_cast<size_t>(system->idx) < _views.size()) {
 				const VideoBuffer& videoBuffer = video.buffers[system->idx];
 
 				if (videoBuffer.hasData) {
@@ -60,7 +61,10 @@ bool RetroPlugView::OnKey(const IKeyPress& key, bool down) {
 }
 
 bool RetroPlugView::OnKey(VirtualKey key, bool down) {
+	_mgbMouse.cancel();
 	bool handled = _lua->onKey(key, down);
+	if (down) _hintMs = 900;
+	_proxy->sendButtons();
 	ProcessDialog();
 	return handled;
 }
@@ -73,7 +77,17 @@ void RetroPlugView::OnMouseDblClick(float x, float y, const IMouseMod& mod) {
 }
 
 void RetroPlugView::OnMouseDown(float x, float y, const IMouseMod& mod) {
+	_mgbMouse.cancel();
+	_hintMs = 0;
 	_lua->onMouseDown(x, y, MouseMod{ mod.L, mod.R });
+	if (mod.L && !mod.R) {
+		auto* project = _proxy->getProject();
+		const auto idx = static_cast<size_t>(project->selectedSystem);
+		if (idx < project->systems.size() && idx < _views.size()) {
+			_mgbMouse.begin(project->systems[idx], _views[idx]->GetMgbDisplay(), x, y);
+			_proxy->sendButtons();
+		}
+	}
 
 	ViewWrapper* viewWrapper = _lua->getViewWrapper();
 	Menu* menu = viewWrapper->fetchMenu();
@@ -113,6 +127,14 @@ void RetroPlugView::OnMouseDown(float x, float y, const IMouseMod& mod) {
 	ProcessDialog();
 }
 
+void RetroPlugView::OnMouseDrag(float x, float y, float, float, const IMouseMod&) {
+	_mgbMouse.drag(x, y);
+}
+
+void RetroPlugView::OnMouseUp(float, float, const IMouseMod&) {
+	_mgbMouse.end();
+}
+
 void RetroPlugView::Draw(IGraphics& g) {
 	_frameTimer.stop();
 	double delta = (double)_frameTimer.count();
@@ -121,11 +143,11 @@ void RetroPlugView::Draw(IGraphics& g) {
 
 	UpdateSelected();
 
+	_timeSinceVideo += delta;
 	onFrame(delta);
 	_proxy->update(delta);
 	_lua->update(delta);
-
-	_timeSinceVideo += delta;
+	_hintMs -= delta;
 
 	const auto& systems = _proxy->getProject()->systems;
 	for (size_t i = 0; i < systems.size(); ++i) {
@@ -134,10 +156,19 @@ void RetroPlugView::Draw(IGraphics& g) {
 
 		if (system->state == SystemState::Running) {
 			if (_timeSinceVideo < VIDEO_STREAM_TIMEOUT) {
+				_mgbMouse.update(system, view->GetMgbDisplay(), delta);
 				view->Draw(g, delta);
+				const auto& hint = _lua->getViewWrapper()->keyHint;
+				if (_hintMs > 0 && !hint.empty() && system->idx == _activeIdx && !view->GetMgbDisplay().off) {
+					const int zoom = _proxy->getProject()->settings.zoom;
+					const auto strip = view->GetArea().GetFromBottom(16 * zoom);
+					g.FillRect(COLOR_BLACK, strip);
+					g.DrawText(IText(7 * zoom, COLOR_WHITE, "Early-Gameboy"), hint.c_str(), strip);
+				}
 			} else {
+				_mgbMouse.cancel();
 				system->state = SystemState::VideoFeedLost;
-				view->ShowText("Audio timeout", "Check DAW settings");
+				view->ShowText("Audio paused", "Play to resume");
 				view->DeleteFrame();
 			}
 		} else if (system->state == SystemState::VideoFeedLost) {
@@ -196,6 +227,7 @@ void RetroPlugView::ProcessDialog() {
 }
 
 void RetroPlugView::UpdateLayout() {
+	_mgbMouse.cancel();
 	if (_views.empty()) {
 		for (size_t i = 0; i < MAX_SYSTEMS; ++i) {
 			_views.push_back(std::make_unique<SystemView>(i, GetUI()));
@@ -226,6 +258,8 @@ void RetroPlugView::UpdateLayout() {
 			if (systems[i]->state == SystemState::RomMissing) {
 				_views[i]->ShowText("Rom missing", "click to find");
 				_views[i]->DeleteFrame();
+			} else if (systems[i]->state == SystemState::VideoFeedLost) {
+				_views[i]->ShowText("Audio paused", "Play to resume");
 			}
 		}
 	}

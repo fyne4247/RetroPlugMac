@@ -57,14 +57,39 @@ For a fresh mGB cartridge with skipBootRom enabled, the plug-in prepares
 the cartridge during loading so the first MIDI note can play. Regular
 manual boot still shows the original startup sequence.
 
+### Editing mGB and Wave64
+
+Click a value on the Game Boy screen and drag up to increase it or down to
+decrease it. For fine control, click the screen, use the arrows to select a
+value, then hold the edit key and tap **Left** or **Right**. Right-click the
+screen to see the current edit key or change it under **Settings → Keyboard**.
+
+| Keyboard profile | Edit | Presets | Select | Stop all notes |
+| --- | --- | --- | --- | --- |
+| Default | D | W | Command on Mac | Return |
+| Logic Pro (Z/X/A/S) | X | Z | A | S |
+
+For pan, drag in one of four directions or hold the edit key and tap an arrow. **Left** and
+**Right** pick a side, **Up** plays both sides and **Down** mutes both.
+For multi-column edits, use the keyboard. To load a preset, select its
+number and press the preset key. Holding Select while pressing the preset
+key **saves over that slot**.
+
+Select plus the edit key switches off the cartridge display. Click the
+screen to wake it. If you see **Audio paused**, start playback so the host
+runs the cartridge again. The right-click settings still work while paused.
+If a manual wave selection keeps changing, check the region for CC1 and CC2
+messages. The Wave64 demo uses both to change shapes during playback.
+
 ### Softer mGB notes
 
-Right-click the mGB screen and choose **Settings → Soften mGB note edges**.
-Use this when a quiet note starts or ends with a loud tick. The option removes
-the level jump from the simulated sound circuit, then fades in each voice over
-4 milliseconds and fades it out over 1 millisecond. Held voices keep playing.
-It defaults to off, applies only to the selected mGB system, and saves with the
-project. If you use two systems, set it separately on each.
+**Soften mGB note edges** is on by default for mGB and Wave64, including
+older projects with no saved preference. It removes the level jump from
+the simulated sound circuit and fades each voice in over 4 milliseconds
+and out over 1 millisecond. Quiet sounds stay audible and other voices keep
+playing. To use the original attack, right-click the screen, turn off
+**Settings → Soften mGB note edges** and save the project. Each screen
+remembers its own setting.
 
 ### Saving sounds
 
@@ -89,7 +114,8 @@ You can get to this folder quickly by using the `Settings -> Open Settings Folde
 - `input/*.lua` - contains various input configurations
 
 ## Button Mapping
-The following are defined as the default keyboard and joypad mappings:
+These mappings belong to the **Default** profile. New Mac configurations
+use the [Logic Pro keyboard profile](#logic-pro-keyboard-profile).
 |Button|Default key|Default pad button|
 |------|-----------|------------------|
 |A|D|B|
@@ -272,7 +298,9 @@ The release bundle stays in `build/au-clt-release`. For a debug build, omit
 `Release`, the `--bundle` argument and its path, and `release_x64`. Debug builds
 use `build/au-clt`. Both test runners isolate the plug-in’s settings. They
 exercise stereo playback, note timing, project recall, routing and editor
-actions. Omit `--editor` on a machine without a GUI session. The optional
+actions. The offscreen editor tests check both keyboard profiles and mouse
+edits against the cartridge's displayed values. Omit `--editor` on a
+machine without a GUI session. The optional
 `--leaks` check uses the macOS leaks utility to check repeated opens and
 closes, including sessions closed before playback. The last command
 also requires Lua 5.3 or newer. Premake calls the configuration `x64` even
@@ -287,8 +315,9 @@ python3 -B tests/make_wave64_preview.py /path/to/mGB.gb /path/to/nibbles.txt
 
 Open `build/Auditions/Wave64.html` in a browser. The page plays recordings of
 all 64 shapes and two CC2 sweeps. It works without an internet connection.
-Use `--model dmgB` for the original Game Boy or `--soften` to hear the optional
-note treatment. Use `--out` to keep separate previews.
+Use `--model dmgB` for the original Game Boy. The preview script explicitly
+selects the original attack unless you pass `--soften` for the plug-in's
+default sound. Use `--out` to keep separate previews.
 
 When testing an older component by hand, run the host with
 `CFFIXED_USER_HOME` set to an absolute temporary directory. Older debug

@@ -25,8 +25,7 @@ struct SameBoyPlugDesc {
 };
 
 struct OffsetButton {
-	int offset;
-	int duration;
+	uint64_t frame;
 	int button;
 	bool down;
 };
@@ -63,6 +62,8 @@ struct SameBoyPlugState {
 	std::vector<GameboySample> audioBuffer;
 	size_t currentAudioFrames = 0;
 	std::queue<OffsetButton> buttonQueue;
+	uint64_t buttonFrame = 0;
+	uint64_t nextButtonFrame = 0;
 	std::deque<OffsetByte> serialQueue;
 	uint64_t serialFrame = 0;
 	bool vblankOccurred = false;

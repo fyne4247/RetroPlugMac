@@ -16,6 +16,10 @@ static int findId(Menu& menu, const std::string& name) {
             if (id >= 0) return id;
         } else if (item->getType() == MenuItemType::Select && static_cast<Select*>(item)->getName() == name) {
             return item->getId();
+        } else if (item->getType() == MenuItemType::MultiSelect) {
+            const auto& names = static_cast<MultiSelect*>(item)->getItems();
+            for (size_t i = 0; i < names.size(); ++i)
+                if (names[i] == name) return item->getId() + static_cast<int>(i);
         } else if (item->getType() == MenuItemType::Action && static_cast<Action*>(item)->getName() == name) {
             return item->getId();
         }
@@ -26,6 +30,17 @@ static int findId(Menu& menu, const std::string& name) {
 int main(int argc, char** argv) {
     try {
         if (argc != 5) throw std::runtime_error("usage: EditorTests configDir copied.gb replacement.gb test.sav");
+        {
+            GameboyButtonStream stream;
+            stream.hold(-1).hold(ButtonType::MAX);
+            checkEditor(!stream.getCount(), "accepted invalid button");
+            stream.hold(ButtonType::A);
+            for (int i = 0; i < 100; ++i) stream.press(ButtonType::Right);
+            stream.releaseAll();
+            checkEditor(stream.getCount() == stream.data().presses.size() && !stream.anyHeld() &&
+                        !stream.data().presses.back().down && stream.data().presses.back().button == ButtonType::A,
+                        "full stream lost the held edit key's release");
+        }
         {
             SameBoyPlug cart;
             cart.sendSerialByte(451, 0x92);
@@ -81,10 +96,37 @@ int main(int argc, char** argv) {
         render(350);
         auto& systems = proxy.getProject()->systems;
         checkEditor(systems.size() == 1 && systems[0]->state == SystemState::Running, "drop failed");
-        for (int i = 0; i < 101; ++i) {
+        checkEditor(systems[0]->sameBoySettings.softenMgbNotes, "mGB load should soften notes by default");
+        auto keyHint = [&](VirtualKey key, const char* hint) {
+            editor.onKey(key, true);
+            checkEditor(editor.getViewWrapper()->keyHint == hint, "wrong key hint for active keyboard");
+            editor.onKey(key, false);
+            render(3);
+        };
+        choose("Default");
+        keyHint(VirtualKeys::A, "Hold D to edit");
+        keyHint(VirtualKeys::S, "Hold D to edit");
+        keyHint(VirtualKeys::D, "Tap a direction");
+        choose("Logic Pro (Z/X/A/S)");
+        keyHint(VirtualKeys::A, "Select");
+        keyHint(VirtualKeys::S, "All notes off");
+        keyHint(VirtualKeys::X, "Tap a direction");
+        editor.onKey(VirtualKeys::A, true);
+        checkEditor(systems[0]->buttons.anyHeld(), "Select was not held");
+        choose("Default");
+        checkEditor(!systems[0]->buttons.anyHeld(), "Select stuck across keyboard change");
+        editor.onKey(VirtualKeys::A, false);
+        systems[0]->state = SystemState::VideoFeedLost;
+        choose("Soften mGB note edges");
+        checkEditor(!systems[0]->sameBoySettings.softenMgbNotes, "settings locked while audio paused");
+        choose("Soften mGB note edges");
+        systems[0]->state = SystemState::Running;
+        render(3);
+        std::cout << "PASS: keyboard profiles, edit hints, held releases and settings while audio is paused\n";
+        for (int i = 0; i < 100; ++i) {
             choose("Soften mGB note edges");
             render(1);
-            checkEditor(systems[0]->sameBoySettings.softenMgbNotes == (i % 2 == 0), "stale menu value");
+            checkEditor(systems[0]->sameBoySettings.softenMgbNotes == (i % 2 != 0), "stale menu value");
         }
         choose("Save .sav As...");
         auto dialog = editor.getViewWrapper()->fetchDialogRequest();
@@ -138,6 +180,16 @@ int main(int argc, char** argv) {
         choose("Duplicate Selected");
         render(2);
         checkEditor(systems.size() == 2 && systems[1]->sameBoySettings.softenMgbNotes, "duplicate lost setting");
+        editor.onKey(VirtualKeys::D, true);
+        checkEditor(systems[1]->buttons.anyHeld(), "edit not held on second screen");
+        editor.onKey(VirtualKeys::Tab, true);
+        editor.onKey(VirtualKeys::Tab, false);
+        checkEditor(!systems[1]->buttons.anyHeld() && proxy.getProject()->selectedSystem == 0,
+                    "lost key release when switching screens");
+        editor.onKey(VirtualKeys::D, false);
+        editor.onKey(VirtualKeys::Tab, true);
+        editor.onKey(VirtualKeys::Tab, false);
+        render(3);
         choose("Load ROM...");
         dialog = editor.getViewWrapper()->fetchDialogRequest();
         checkEditor(dialog && dialog->type == DialogType::Load, "no load dialog");

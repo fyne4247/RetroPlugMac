@@ -2,6 +2,54 @@ local util = require("util")
 
 local module = {}
 
+-- Respect cartridge-specific bindings on the live input path, too. For
+-- example the LSDj Shift shortcut would otherwise hold Select on mGB.
+local function matchesRom(map, name)
+	local filter = map.config.romName
+	if filter == nil then return true end
+	if not name or type(filter) ~= "string" then return false end
+	-- The Game Boy title field may be padded with zero bytes.
+	name = name:match("^[^%z]*")
+	if filter:sub(-1) == "*" then
+		return name:sub(1, #filter - 1) == filter:sub(1, -2)
+	end
+	return name == filter
+end
+
+-- Look up the actual mapping, including user-authored profiles.
+function module.buttonKey(system, button)
+	for _, map in ipairs(system.inputMap.key.system) do
+		if matchesRom(map, system.desc.romName) then
+			for code, target in pairs(map.lookup) do
+				if target == button then
+					for name, key in pairs(Key) do
+						if key == code then return name end
+					end
+				end
+			end
+		end
+	end
+end
+
+function module.mgbKeyHint(system, key)
+	if not system or not system.desc.romName:match("^MGB") then return "" end
+	for _, map in ipairs(system.inputMap.key.system) do
+		if matchesRom(map, system.desc.romName) then
+			local button = map.lookup[key]
+			if button == Button.Select then return "Select" end
+			if button == Button.Start then return "All notes off" end
+			if button == Button.A then return "Tap a direction" end
+			if button ~= nil then return "" end
+		end
+	end
+	-- A and S are unassigned in the older Default profile.
+	if key == Key.A or key == Key.S then
+		local edit = module.buttonKey(system, Button.A)
+		if edit then return "Hold " .. edit .. " to edit" end
+	end
+	return ""
+end
+
 local function matchCombo(combos, pressed)
 	for combo, v in pairs(combos) do
 		if #combo == #pressed then
@@ -22,7 +70,9 @@ end
 
 function module.handleInput(mapGroup, key, down, pressed, hooks, system)
 	local handled = false
+	local active = system or System
 	for _, map in ipairs(mapGroup) do
+		if not matchesRom(map, active and active.desc.romName) then goto continue end
 		-- Do a basic map from key to button
 		local found = map.lookup[key]
 		if found ~= nil then
@@ -62,9 +112,8 @@ function module.handleInput(mapGroup, key, down, pressed, hooks, system)
 					end
 				end
 			end
-		else
-			-- TODO: Check for combos that have been released?
 		end
+		::continue::
 	end
 
 	return handled
@@ -112,14 +161,7 @@ end
 
 function module.mergeInputMaps(source, target, actions, romName)
 	for _, map in ipairs(source) do
-		local merge = false
-		if map.config.romName == nil then
-			merge = true
-		elseif romName:find(map.config.romName) then
-			merge = true
-		end
-
-		if merge == true then
+		if matchesRom(map, romName) then
 			concatTarget(target.lookup, map.lookup, actions)
 			concatTarget(target.combos, map.combos, actions)
 		end

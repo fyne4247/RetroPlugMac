@@ -2,6 +2,7 @@
 
 #include "model/Project.h"
 #include "model/ButtonStream.h"
+#include "model/MgbDisplay.h"
 #include "retroplug/micromsg/allocator/uniqueptr.h"
 
 class SameBoyPlug;
@@ -37,6 +38,7 @@ struct SystemDuplicateDesc {
 struct VideoBuffer {
 	Dimension2 dimensions;
 	micromsg::UniquePtr<char> data;
+	MgbDisplay mgb;
 	bool hasData = false;
 };
 

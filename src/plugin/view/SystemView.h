@@ -29,6 +29,7 @@ private:
 	char* _frameBuffer = nullptr;
 	size_t _frameBufferSize = 0;
 	bool _frameDirty = false;
+	MgbDisplay _mgb;
 
 	SystemIndex _index;
 
@@ -47,6 +48,7 @@ public:
 	void SetZoom(int zoom) { _zoom = zoom; }
 
 	void WriteFrame(const VideoBuffer& buffer);
+	const MgbDisplay& GetMgbDisplay() const { return _mgb; }
 
 	void ShowText(const std::string& row1, const std::string& row2);
 

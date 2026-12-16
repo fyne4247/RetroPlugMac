@@ -280,7 +280,9 @@ local function createProjectSystems(projectData, zip)
 		end
 
 		-- The open component map keeps these projects readable in older plug-ins.
-		system.sameBoySettings.softenMgbNotes = inst.uiComponents.softenMgbNotes == true
+		if type(inst.uiComponents.softenMgbNotes) == "boolean" then
+			system.sameBoySettings.softenMgbNotes = inst.uiComponents.softenMgbNotes
+		end
 		system.audioComponentState = serpent.dump(inst.audioComponents)
 		system.uiComponentState = serpent.dump(inst.uiComponents)
 
