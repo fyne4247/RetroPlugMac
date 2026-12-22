@@ -156,19 +156,16 @@ public:
 		} catch (sol::error error) {
 			std::cout << error.what() << std::endl;
 		}
-	
-		for (SystemDescPtr& system : _project.systems) {
-			if (system->buttons.getCount() > 0) {
-				if (_node->canPush<calls::PressButtons>()) {
-					_node->push<calls::PressButtons>(NodeTypes::Audio, ButtonPressState{ 
-						system->idx, 
-						system->buttons.data() 
-					});
+		sendButtons();
+	}
 
-					system->buttons.clear();
-				} else {
-					std::cout << "Unable to push buttons" << std::endl;
-				}
+	// Deliver keyboard changes even between draws or as the editor closes.
+	// Retain unsent releases for the next update if the queue is full.
+	void sendButtons() {
+		for (const auto& system : _project.systems) {
+			if (system->buttons.getCount() && _node->push<calls::PressButtons>(
+				NodeTypes::Audio, ButtonPressState{system->idx, system->buttons.data()})) {
+				system->buttons.clear();
 			}
 		}
 	}

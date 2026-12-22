@@ -834,6 +834,9 @@ static CVReturn displayLinkCallback(CVDisplayLinkRef displayLink, const CVTimeSt
 
 - (void) rightMouseDown: (NSEvent*) pEvent
 {
+  // Menu tracking can consume key-up events. Release against the old
+  // input map before the user can select another one.
+  [self releaseHeldKeys];
   IMouseInfo info = [self getMouseRight:pEvent];
   if (mGraphics)
   {
@@ -1179,6 +1182,7 @@ static void MakeCursorFromName(NSCursor*& cursor, const char *name)
 
 - (void) removeFromSuperview
 {
+  [self releaseHeldKeys];
   if (mTextFieldView)
     [self endUserInput ];
   

@@ -54,7 +54,8 @@ void luawrappers::registerCommon(sol::state& s) {
 		"Uninitialized", SystemState::Uninitialized,
 		"Initialized", SystemState::Initialized,
 		"RomMissing", SystemState::RomMissing,
-		"Running", SystemState::Running
+		"Running", SystemState::Running,
+		"VideoFeedLost", SystemState::VideoFeedLost
 	);
 
 	s.new_enum("SystemType",

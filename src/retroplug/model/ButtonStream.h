@@ -12,7 +12,7 @@ struct StreamButtonPress {
 
 template <const int TotalPressCount>
 struct ButtonStream {
-	std::array<StreamButtonPress, TotalPressCount> presses;
+	std::array<StreamButtonPress, TotalPressCount> presses{};
 	size_t pressCount = 0;
 };
 
@@ -33,8 +33,13 @@ public:
 	ButtonStreamWriter& hold(int button) { return holdDuration(button, -1); }
 
 	ButtonStreamWriter& holdDuration(int button, double postDelay) {
-		assert(_stream.pressCount < TotalPressCount);
+		if (button < 0 || button >= ButtonCount) return *this;
 		if (!_state[button]) {
+			// A host can stop processing while the editor still receives input.
+			// Leave space for every pending release, including this button's.
+			size_t needed = 2;
+			for (bool held : _state) if (held) ++needed;
+			if (_stream.pressCount + needed > TotalPressCount) return *this;
 			if (postDelay < 0) {
 				postDelay = _defaultDelay;
 			}
@@ -49,8 +54,9 @@ public:
 	ButtonStreamWriter& release(int button) { return releaseDuration(button, -1); }
 
 	ButtonStreamWriter& releaseDuration(int button, double postDelay) {
-		assert(_stream.pressCount < TotalPressCount);
+		if (button < 0 || button >= ButtonCount) return *this;
 		if (_state[button]) {
+			assert(_stream.pressCount < TotalPressCount);
 			if (postDelay < 0) {
 				postDelay = _defaultDelay;
 			}
@@ -89,6 +95,11 @@ public:
 	}
 
 	size_t getCount() const { return _stream.pressCount; }
+
+	bool anyHeld() const {
+		for (bool held : _state) if (held) return true;
+		return false;
+	}
 
 	void setDefaultDelay(double delay) {
 		_defaultDelay = delay;

@@ -5,6 +5,7 @@
 #include <stack>
 #include "IControl.h"
 #include "SystemView.h"
+#include "MgbMouse.h"
 //#include "controller/RetroPlugController.h"
 #include "util/cxxtimer.hpp"
 #include "platform/FileDialog.h"
@@ -21,6 +22,8 @@ private:
 	AudioContextProxy* _proxy;
 	std::vector<SystemViewPtr> _views;
 	SystemIndex _activeIdx = NO_ACTIVE_SYSTEM;
+	MgbMouse _mgbMouse;
+	double _hintMs = 0;
 
 	EHost _host;
 	IPopupMenu _menu;
@@ -60,7 +63,9 @@ public:
 
 	void OnMouseDblClick(float x, float y, const IMouseMod& mod) override;
 
-	void OnMouseDown(float x, float y, const IMouseMod& mod);
+	void OnMouseDown(float x, float y, const IMouseMod& mod) override;
+	void OnMouseDrag(float x, float y, float dx, float dy, const IMouseMod& mod) override;
+	void OnMouseUp(float x, float y, const IMouseMod& mod) override;
 
 	void Draw(IGraphics& g) override;
 

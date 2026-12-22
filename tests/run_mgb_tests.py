@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import zipfile
@@ -22,7 +23,7 @@ def project(rom, soften):
             "systemType": "sameBoy", "romPath": str(rom), "sramPath": "",
             "sameBoy": {"model": "auto", "gameLink": False, "skipBootRom": True},
             "input": {"key": "default.lua", "pad": "default.lua"},
-            "uiComponents": {"softenMgbNotes": True} if soften else {},
+            "uiComponents": {} if soften is None else {"softenMgbNotes": soften},
             "audioComponents": {},
         }],
     }
@@ -96,12 +97,71 @@ def check_cartridge_ram(work, bundle, rom):
 
 
 def run(*args):
-    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=120)
     if result.returncode:
         raise SystemExit(result.stdout[-3000:] or f"{args[0]} exited {result.returncode}")
     for line in result.stdout.splitlines():
         if line.startswith(("channel=", "restored attack=", "PASS:", "original_peak=")):
             print(line, flush=True)
+
+
+def check_controls(work, rom, bundle, profile, model="auto"):
+    """Check the actual cartridge LCD and sprites in BESS save snapshots."""
+    root = work / (profile + "-" + model)
+    root.mkdir()
+    seed = project(rom, None)
+    seed["systems"][0]["sameBoy"]["model"] = model
+    seed["systems"][0]["input"]["key"] = profile + ".lua"
+    source = root / "keyboard.json"
+    source.write_text(json.dumps(seed))
+    run(work / "AuViewTest", bundle, source, root, profile)
+
+    def screen(label, on=True):
+        with zipfile.ZipFile(root / (label + ".zip")) as archive:
+            data = archive.read("1.state")
+        # Standard BESS CORE block. Its last seven fields describe memory
+        # buffers by size and offset. No cartridge-specific RAM addresses.
+        pos, footer = struct.unpack_from("<I4s", data, len(data) - 8)
+        if footer != b"BESS":
+            raise SystemExit("missing BESS footer")
+        while data[pos:pos+4] != b"CORE":
+            pos += 8 + struct.unpack_from("<I", data, pos + 4)[0]
+        lcd = data[pos + 32 + 0x40]
+        if bool(lcd & 0x80) != on:
+            raise SystemExit(f"{profile} {label}: wrong screen power")
+        vram = struct.unpack_from("<I", data, pos + 172)[0]
+        sprites = struct.unpack_from("<I", data, pos + 188)[0]
+        base = vram + (0x1c00 if lcd & 8 else 0x1800)
+        return data[base:base+1024], data[sprites:sprites+160]
+
+    for label, tile in (("held-a", 45), ("held-s", 47)):
+        tiles, _ = screen(label)
+        if tiles[6 * 32 + 3] != tile:
+            raise SystemExit(f"{profile} {label}: mod wheel stopped updating the pulse display")
+    screen("shift")
+    for label, bend, row in (("drag", 5, 4), ("quick", 3, 4), ("moved", 3, 5)):
+        tiles, sprites = screen(label)
+        if tiles[9 * 32 + 11:9 * 32 + 13] != bytes([1, bend + 1]):
+            raise SystemExit(f"{profile} {label}: wrong WAV pitch bend value")
+        if sprites[29 * 4:29 * 4 + 2] != bytes([57 + 8 * row, 88]):
+            raise SystemExit(f"{profile} {label}: misplaced or stuck cursor")
+    if profile == "logic":
+        screen("off", on=False)
+        screen("awake")
+        print("PASS: deliberate mGB screen off and click to wake")
+    for label, pair in (("pan-left", (22, 37)), ("pan-both", (22, 28))):
+        tiles, _ = screen(label)
+        if tiles[11 * 32 + 11:11 * 32 + 13] != bytes(pair):
+            raise SystemExit(f"{profile} {label}: wrong pan setting")
+    before, _ = screen("wave-midi")
+    after, _ = screen("wave-manual")
+    start = 6 * 32 + 11
+    # CC1=96 then one step down. Stock mGB draws a shape icon, Wave64
+    # shows the hexadecimal slot number changing from 30 to 2F.
+    changes = {(bytes([48, 5]), bytes([48, 4])), (bytes([4, 1]), bytes([3, 16]))}
+    if (before[start:start+2], after[start:start+2]) not in changes:
+        raise SystemExit(f"{profile}: manual editing failed after a MIDI wave selection")
+    print(f"PASS: {model} {profile} keyboard, A/S during MIDI, Shift, mouse editing, quick taps and focus loss")
 
 
 def main():
@@ -127,14 +187,15 @@ def main():
         for name in ("AuMgbTest", "AuStateSmokeTest"):
             run("clang++", "-std=c++17", "-O2", ROOT / "tests" / (name + ".cpp"),
                 "-framework", "AudioToolbox", "-framework", "CoreFoundation", "-o", work / name)
-        normal, soft = work / "legacy.json", work / "soft.json"
-        for path in (normal, soft):
-            path.write_text(json.dumps(project(rom, path == soft)))
+        normal, soft, legacy = work / "original.json", work / "soft.json", work / "legacy.json"
+        for path, setting in [(normal, False), (soft, True), (legacy, None)]:
+            path.write_text(json.dumps(project(rom, setting)))
             saved = path.with_suffix(".zip")
             run(work / "AuStateSmokeTest", path, saved, bundle)
             with zipfile.ZipFile(saved) as archive:
                 data = archive.read("project.lua")
-                if (b"softenMgbNotes = true" in data) != (path == soft):
+                expected = b"false" if setting is False else b"true"
+                if b"softenMgbNotes = " + expected not in data:
                     raise SystemExit("wrong soft note setting in saved state")
                 if archive.read("1.gb") != rom.read_bytes():
                     raise SystemExit("saved project cartridge differs")
@@ -149,7 +210,7 @@ def main():
         check_cartridge_ram(work, bundle, rom)
         mixed = mixed_project(work, rom)
         for rate, block in [(44100, 128), (48000, 512), (96000, 257)]:
-            run(work / "AuMgbTest", bundle, normal, soft, str(rate), str(block), mixed)
+            run(work / "AuMgbTest", bundle, normal, legacy, str(rate), str(block), mixed)
         fast = work / "fast.json"
         for model in ("dmgB", "cgbC", "cgbE", "agb"):
             quick = project(rom, True)
@@ -171,7 +232,9 @@ def main():
             run("clang++", "-std=c++17", "-fobjc-arc", ROOT / "tests/AuViewTest.mm",
                 "-framework", "Cocoa", "-framework", "AudioToolbox", "-framework", "CoreFoundation",
                 "-o", work / "AuViewTest")
-            run(work / "AuViewTest", bundle, normal)
+            for profile in ("default", "logic"):
+                check_controls(work, rom, bundle, profile)
+            check_controls(work, rom, bundle, "logic", "dmgB")
         if any(path.read_bytes() != expected for path, expected in custom.items()):
             raise SystemExit("startup overwrote a user configuration or input map")
         if not log.read_bytes().startswith(b"earlier session\n"):

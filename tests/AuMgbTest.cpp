@@ -139,6 +139,12 @@ int main(int argc, char** argv) {
         auto level = restored.render(4);
         std::cout << "restored attack=" << level << " body=" << restored.render(4) << '\n';
         require(level > 0.001 && level < 0.04, "soft note setting not restored");
+        auto originalState = raw.save();
+        Unit unsoftened(component, rate);
+        unsoftened.restore(originalState);
+        CFRelease(originalState);
+        note(unsoftened, 2, true, 8);
+        require(unsoftened.render(4) > 0.08, "explicit original note edges lost on restore");
         checkIndependentVoices(soft, rate, frames);
         if (rate == 44100) {
             Unit mixed(component, rate);

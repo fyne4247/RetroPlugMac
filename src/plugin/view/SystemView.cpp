@@ -24,6 +24,7 @@ SystemView::~SystemView() {
 }
 
 void SystemView::DeleteFrame() {
+	_mgb = {};
 	if (_imageId != -1) {
 		NVGcontext* ctx = (NVGcontext*)_graphics->GetDrawContext();
 		nvgDeleteImage(ctx, _imageId);
@@ -46,6 +47,7 @@ void SystemView::DeleteFrame() {
 void SystemView::WriteFrame(const VideoBuffer& buffer) {
 	const char* frameData = buffer.data.get();
 	if (frameData) {
+		_mgb = buffer.mgb;
 		const size_t frameSize = buffer.data.count();
 		_dimensions = buffer.dimensions;
 
@@ -102,6 +104,13 @@ void SystemView::SetArea(const IRECT & area) {
 }
 
 void SystemView::Draw(IGraphics& g, double delta) {
+	if (_mgb.off) {
+		g.FillRect(COLOR_BLACK, _area);
+		const IText text(8 * _zoom, COLOR_WHITE, "Early-Gameboy");
+		g.DrawText(text, "mGB screen off", _area.SubRectVertical(6, 2));
+		g.DrawText(text, "Click to wake", _area.SubRectVertical(6, 3));
+		return;
+	}
 	NVGcontext* vg = (NVGcontext*)g.GetDrawContext();
 	if (_index != NO_ACTIVE_SYSTEM) {
 		DrawPixelBuffer(vg);

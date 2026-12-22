@@ -12,6 +12,8 @@ private:
 	DialogRequestPtr _dialogRequest = nullptr;
 
 public:
+	std::string keyHint;
+
 	ViewWrapper() {}
 	~ViewWrapper() {}
 
